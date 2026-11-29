@@ -724,6 +724,20 @@ public class VehicleAutomationService extends Service {
         // 服务是用车功能的主通道，必须自己把日志上下文立起来，不能等界面来点。
         app.onepve.geelyconsole.utils.AppLogger.init(this);
         probe("日志上下文已建立");
+        // 启动来源取证：车主反馈「开机没自启」时，必须能一眼分清
+        // 「本次是开机广播拉起的」还是「手工点开界面的」——
+        // 否则日志里看到服务起来了，却说不清是谁拉起来的，永远扯不清。
+        try {
+            boolean unlocked = true;
+            try {
+                android.os.UserManager um = (android.os.UserManager) getSystemService(Context.USER_SERVICE);
+                unlocked = um == null || um.isUserUnlocked();
+            } catch (Throwable ignored) {}
+            app.onepve.geelyconsole.utils.AppLogger.i("开机守护",
+                    "启动来源取证 | 开机已过 " + (android.os.SystemClock.elapsedRealtime() / 1000) + " 秒"
+                            + " | 用户存储=" + (unlocked ? "已解锁" : "锁定中")
+                            + " | 本行由服务自身写入，说明进程确实被拉起了");
+        } catch (Throwable ignored) {}
         serviceBootTimestampMs = System.currentTimeMillis();
         serviceStartElapsedMs = android.os.SystemClock.elapsedRealtime();
         isRunning = true;
