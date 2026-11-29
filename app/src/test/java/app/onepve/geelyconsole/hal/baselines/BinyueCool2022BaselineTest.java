@@ -111,6 +111,23 @@ public class BinyueCool2022BaselineTest {
         // 同族料号共用同一平台编码（挡位映射/音频策略/油箱容积随平台走，不随料号分叉）
         if (BinyueCoolPlatform.PLATFORM_CODE.equals(platform.getPlatformCode())) passes++; else failures++;
 
+        // 5. 「默认自己人」与「冒充别人」的边界门禁
+        // 产品口径：本软件专为缤越 COOL 开发，车机什么都没自报时按本车处理（默认自己人）；
+        // 但车机一旦自报了别的车，必须如实算别人，绝不拿 516 顶替（那是冒充）。
+        // 这两条曾经同时被写错：先写死 516 冒充冠军版，后改成一律未知把本车也降级。
+        if ("IHU516G".equals(app.onepve.geelyconsole.utils.SystemUtils.DEFAULT_CHIP_CODE))
+            passes++; else failures++;
+        if ("SX11A3".equals(app.onepve.geelyconsole.utils.SystemUtils.DEFAULT_DEVICE_MODEL))
+            passes++; else failures++;
+        // 别的车报来的料号绝不能被改写成本车料号
+        if (!app.onepve.geelyconsole.utils.SystemUtils.DEFAULT_CHIP_CODE
+                .equals(app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("IHU521G")))
+            passes++; else failures++;
+        if ("IHU521G".equals(app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("IHU521G")))
+            passes++; else failures++;
+        if ("IHU624G".equals(app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("IHU624G")))
+            passes++; else failures++;
+
         System.out.println("     缤越 COOL 基准验证结果: " + passes + " 项通过, " + failures + " 项失败");
         return failures;
     }

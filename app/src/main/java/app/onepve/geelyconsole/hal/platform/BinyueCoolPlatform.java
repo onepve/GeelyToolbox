@@ -30,13 +30,18 @@ public class BinyueCoolPlatform implements IVehiclePlatform {
 
     @Override
     public synchronized String getPlatformName() {
-        // 显示名跟随实车自报料号，避免同族新车机被写成固定的 IHU516G
+        // 显示名跟随实车自报料号，避免同族新车机被写成固定的 IHU516G。
+        // 「自报」与「默认」必须分开显示：车机没自报料号而按本车兜底时，
+        // 平台名不写具体料号（否则车主会以为车机真的是 516，把误判当实测）。
         if (cachedPlatformName == null) {
             String chip = app.onepve.geelyconsole.utils.SystemUtils.getHardwareChip();
+            boolean isDefault = app.onepve.geelyconsole.utils.SystemUtils.isDefaultChipFallback();
             if (chip == null || chip.isEmpty() || chip.startsWith("UNKNOWN")) {
                 chip = "E02";
             }
-            cachedPlatformName = "吉利缤越 COOL (E02 / " + chip + ")";
+            cachedPlatformName = isDefault
+                    ? "吉利缤越 COOL (E02 平台)"
+                    : "吉利缤越 COOL (E02 / " + chip + ")";
         }
         return cachedPlatformName;
     }

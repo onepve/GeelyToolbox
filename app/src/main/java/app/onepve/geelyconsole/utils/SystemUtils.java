@@ -664,7 +664,7 @@ public class SystemUtils {
             }
             disabledPkgsCache = null;
             disabledPkgsCacheAt = 0L;
-            
+
             if (out.contains("new state") || out.contains("enabled") || out.contains("disabled") || out.contains("Success") || out.contains("unhidden") || out.contains("hidden") || out.contains("Package " + pkg)) {
                 result = new OpResult(true, enable ? "已成功解冻恢复" : "已成功安全冻结", out);
             } else {
@@ -1228,22 +1228,22 @@ public class SystemUtils {
         "wificond", "WifiScanningService", "WifiScanner", "wpa_supplicant",
         "WifiHAL", "WifiConfigStore", "WifiNetworkAgent", "WifiConnectivityManager",
         "WifiProxy-->", "android.net.wifi.SCAN_RESULTS",
-        
+
         // 2. 蓝牙 BLE 广播嗅探 (非车机配对/通话/音频连接)
         "BtGatt.GattService", "bt_btif_scan", "BluetoothLeScanner",
-        
+
         // 3. 360 环视逐帧模型绘制与相机释放 (状态机与触发源完整保留)
         "ecarx_avm_ModelDraw", "LiteCameraFrame",
-        
+
         // 4. 声卡底层死循环轮询与 20ms 级重复音量打印
         "APM_AudioPolicyManager", "abs(mReverseValue -", "setFinalVolume, v:",
-        
+
         // 5. 界面掉帧与底层图形管线
         "Choreographer", "SurfaceFlinger", "OpenGLRenderer", "RenderThread",
-        
+
         // 6. 虚拟机 GC 垃圾回收脉冲
         "concurrent mark sweep GC", "concurrent copying GC", "Explicit concurrent mark sweep",
-        
+
         // 7. 系统压制行与大数据埋点
         // chatty = logd 按进程限流的记账行（expire N lines / identical N lines），
         // 只说明「某个进程刷屏被 limit 掉了」，**不证明缓冲区被覆盖**。
@@ -1457,6 +1457,80 @@ public class SystemUtils {
             java.util.regex.Pattern.compile("IHU\\s*([0-9]{3,4})G?", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /**
+     * 本机默认料号：缤越 COOL 2022（SX11 / E02 板族）。
+     *
+     * <p>本软件是专为这台车开发的，所以「什么都读不到」时按本车处理，
+     * 专车功能（挡位仲裁、方控、车门、电压）照常生效 —— 这是「默认自己人」。
+     * 注意与铁律的区别：车机报了别的料号就绝不覆盖，绝不拿本值顶替别人的识别结果。</p>
+     */
+    public static final String DEFAULT_CHIP_CODE = "IHU516G";
+
+    /**
+     * 车机是否自报了「不是本车」的身份（任何别的料号、别的车型代号、或裸报 ECARX）。
+     * 命中即说明这不是我们应该默认成缤越 COOL 的场景，必须回落通用平台。
+     */
+    public static boolean reportsNonDefaultVehicle() {
+        try {
+            // 注意：必须用「车机自报的原始型号」，不能用 getCleanDeviceModel()
+            // —— 后者在什么都没读到时会给回本车默认值 SX11A3，
+            // 拿它来判断「是不是别的车」会永远判成「本车」，兜底边界就失效了。
+            String rawModel = readRawDeviceModel();
+            String fingerprint = (getSystemProp("ro.boot.ecarx_projectinfo", "") + " "
+                    + rawModel + " " + getSystemProp("ro.product.name", "") + " "
+                    + getSystemProp("ro.product.device", "") + " "
+                    + getSystemProp("ro.board.platform", "")).toUpperCase(java.util.Locale.US);
+
+            // 任何料号，只要不是本车板族的 516/535，就算「别人」
+            java.util.regex.Matcher m = CHIP_CODE_PATTERN.matcher(fingerprint);
+            while (m.find()) {
+                String digits = m.group(1);
+                if (!"516".equals(digits) && !"535".equals(digits)) return true;
+            }
+            // 本车车型代号优先：命中 SX11 即认定是本车，不再往下判
+            if (fingerprint.contains("SX11")) return false;
+            // 任何非本车的车型代号都算「别人」
+            String[] others = {"SS13", "SS11", "SS12", "FE6A", "FE-6", "FX11",
+                    "NL4", "NL3", "GS11", "GE11", "VX11", "FS11", "SX12", "BINRUI", "COOLRAY"};
+            for (String o : others) {
+                if (fingerprint.contains(o)) return true;
+            }
+            // 裸报 ECARX 主板属性（无具体料号）→ 不视为本车，回落通用
+            String platform = getSystemProp("ro.board.platform", "").toUpperCase(java.util.Locale.US)
+                    .replaceAll("[^A-Z0-9]", "");
+            if ("ECARXP".equals(platform) || "ECARX".equals(platform)) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** 读取车机自报的原始型号（为空就返回空，绝不填充本车默认值） */
+    private static String readRawDeviceModel() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
+            String model = (String) m.invoke(null, "ro.product.model", "");
+            if (model == null || model.trim().isEmpty()) {
+                model = executeShell("getprop ro.product.model");
+            }
+            if (model == null) return "";
+            return model.trim().replaceAll("[^a-zA-Z0-9_-]", "");
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /**
+     * 是否走了本车默认兜底：既读不到任何料号，也没自报别的车。
+     * 用于上报/归档时把「实测」与「默认」区分开。
+     */
+    public static boolean isDefaultChipFallback() {
+        // 车机自报了料号就一定不是「默认」；没自报、且也没报别的车，才算按本车兜底。
+        return DEFAULT_CHIP_CODE.equals(getHardwareChip())
+                && extractChipCode(getSystemProp("ro.boot.ecarx_projectinfo", "")) == null
+                && extractChipCode(readRawDeviceModel()) == null
+                && !reportsNonDefaultVehicle();
+    }
+
+    /**
      * 从任意硬件指纹串中抽取主机代号（如 "ecarx/IHU535G/IHU535G:9/..." → "IHU535G"）。
      *
      * <p>核心准则：主机代号以车机自报为准，不依赖人工预注册名单。
@@ -1500,12 +1574,17 @@ public class SystemUtils {
             String fromBoard = extractChipCode(clean);
             if (fromBoard != null) return fromBoard;
             if ("ECARXP".equals(clean) || "ECARX".equals(clean)) {
-                return "IHU516G"; // 亿咖通 E02 核心板默认料号（历史值，仅主板属性裸报时使用）
+                // 亿咖通核心板裸报：本车按本车料号算，别人的车如实报未知，
+                // 绝不把 516 当成所有亿咖通车机的料号（那是冒充）。
+                return reportsNonDefaultVehicle() ? "UNKNOWN_CHIP" : DEFAULT_CHIP_CODE;
             }
             return clean;
         }
-        // 铁律：全都取不到时如实上报未知，严禁伪造一个具体料号冒充识别结果
-        return "UNKNOWN_CHIP";
+        // 兜底：本软件是专为缤越 COOL（SX11 / E02 板族）做的，取不到任何料号时
+        // 就按本车算 —— 这是「默认自己人」，不是「冒充别人」。
+        // 与铁律的边界：车机自报了「别的车」（别的料号 / 别的车型代号 / 裸报 ECARX），
+        // 就如实报未知，绝不拿 516 去顶替别人的识别结果。
+        return reportsNonDefaultVehicle() ? "UNKNOWN_CHIP" : DEFAULT_CHIP_CODE;
     }
 
     public static String getVinLast6() {
@@ -1589,6 +1668,29 @@ public class SystemUtils {
                 || clean.equals("000000");
     }
 
+    /** 本机默认设备型号：缤越 COOL 2022（SX11-A3）。仅在车机连型号都读不到时使用。 */
+    public static final String DEFAULT_DEVICE_MODEL = "SX11A3";
+
+    /** 是否为本车默认型号（车机没自报型号，走了专车兜底，而非真读到了 SX11A3） */
+    public static boolean isDefaultModelFallback() {
+        return DEFAULT_DEVICE_MODEL.equals(getCleanDeviceModel()) && !hasSelfReportedModel();
+    }
+
+    /** 车机是否真的自报了设备型号（区分「实测」与「默认兜底」） */
+    private static boolean hasSelfReportedModel() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
+            String model = (String) m.invoke(null, "ro.product.model", "");
+            if (model == null || model.trim().isEmpty()) {
+                model = executeShell("getprop ro.product.model");
+            }
+            return model != null && !model.trim().replaceAll("[^a-zA-Z0-9_-]", "").isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static String getCleanDeviceModel() {
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
@@ -1604,8 +1706,11 @@ public class SystemUtils {
                 return model;
             }
         } catch (Throwable ignored) {}
-        // 铁律：读不到型号就如实上报未知，严禁拿别的料号（如 IHU516G）冒充本机型号
-        return "UNKNOWN_MODEL";
+        // 兜底：本软件专为缤越 COOL 开发，车机连型号都读不到时按本车处理，
+        // 保证日志包命名、上传归档路径、诊断包都能正常生成。
+        // 注意：这里只兜「一个字都读不到」的空值；车机报了什么就原样返回什么，
+        // 绝不拿本车型号顶替别的车型。区分「实测」还是「默认」用 isDefaultModelFallback()。
+        return DEFAULT_DEVICE_MODEL;
     }
 
     public static JSONObject dumpFullSystemLogcat(Context context) {
@@ -1747,6 +1852,19 @@ public class SystemUtils {
             summary.put("app_version_code", app.onepve.geelyconsole.BuildConfig.VERSION_CODE);
             summary.put("device_model", getCleanDeviceModel());
             summary.put("hardware_chip", getHardwareChip());
+            // 分清「实测」与「默认」：车主反馈问题时，一眼能看出这份包里的车型/料号
+            // 是车机自己报的，还是车机什么都没报、按本车默认算的。
+            // 不写这段的话，默认值会被后人当成识别结果，无法判断历史包的可靠性。
+            try {
+                boolean chipDefault = isDefaultChipFallback();
+                boolean modelDefault = isDefaultModelFallback();
+                summary.put("chip_source", chipDefault ? "default_onepve_car" : "self_reported");
+                summary.put("model_source", modelDefault ? "default_onepve_car" : "self_reported");
+                if (chipDefault || modelDefault) {
+                    summary.put("identity_note",
+                            "车机未自报完整硬件标识，已按本车（缤越 COOL 2022）默认处理");
+                }
+            } catch (Throwable ignored) {}
             String trimName = detectVehicleTrim(context, logFile);
             summary.put("trim_name", trimName);
             try {
@@ -2363,7 +2481,7 @@ public class SystemUtils {
                 } catch (Throwable ignored) {}
             } else {
                 // 顶配独占硬件特征：APA 自动泊车、循迹倒车、前泊车雷达或盲区监测 (BSD/DOW)
-                boolean hasBattleExclusive = countMatches(allLog, "APA_") > 0 
+                boolean hasBattleExclusive = countMatches(allLog, "APA_") > 0
                         || countMatches(allLog, "AutoParking") > 0
                         || countMatches(allLog, "RPA_") > 0
                         || countMatches(allLog, "TRACKING_REVERSE") > 0
@@ -2376,9 +2494,9 @@ public class SystemUtils {
                 // 1. L2 级驾驶辅助（FCS 前向碰撞系统、ALAD 领航辅助、SLIF 交通标识识别）
                 // 2. 电动后备箱 (POWERTAILGATE)
                 // 3. 全景天窗电动遮阳帘 (INFO_ID_WINDOW_ROLLSHADE，必须剔除 notavailable 不支持状态)
-                boolean hasL2Traffic = countMatches(allLog, "ADAS_FCS_ALAD") > 0 
-                        || countMatches(allLog, "ADAS_FRS_ALOD") > 0 
-                        || countMatches(allLog, "ALAD_SWITCH") > 0 
+                boolean hasL2Traffic = countMatches(allLog, "ADAS_FCS_ALAD") > 0
+                        || countMatches(allLog, "ADAS_FRS_ALOD") > 0
+                        || countMatches(allLog, "ALAD_SWITCH") > 0
                         || countMatches(allLog, "INFO_ID_ADAS_FCS_ALAD") > 0;
                 boolean hasTailgate = countAvailableMatches(allLog, "POWERTAILGATE") > 0;
                 boolean hasRollshade = countAvailableMatches(allLog, "INFO_ID_WINDOW_ROLLSHADE") > 0;

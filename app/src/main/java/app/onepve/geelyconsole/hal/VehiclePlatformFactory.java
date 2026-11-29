@@ -100,14 +100,21 @@ public class VehiclePlatformFactory {
             // 由 SystemUtils.extractChipCode 统一抽取，名单外新型号料号也能正确归位。
             String chipCode = app.onepve.geelyconsole.utils.SystemUtils.extractChipCode(hardwareFingerprint);
             boolean isE02BoardChip = "IHU516G".equals(chipCode) || "IHU535G".equals(chipCode);
-            if (isE02BoardChip) {
+            boolean isSx11Model = hardwareFingerprint.contains("SX11");
+            if (isE02BoardChip || isSx11Model) {
                 Log.i(TAG, "Detected Geely Binyue COOL (SX11 / E02 " + chipCode + ") Platform");
                 return new BinyueCoolPlatform();
             }
-            // 铁律：仅凭厂商标识（ECARX/GEELY）绝不认车型。厂商名只说明是亿咖通车机，
-            // 不代表是缤越 COOL；靠它宽兜底会把星越 L、星瑞等车型冒充成缤越 COOL，
-            // 用错挡位映射与油箱容积，伤害远大于回落通用平台。
-            // 未命中的车型一律回落通用 AOSP 平台（宁缺勿猜）。
+
+            // 5. 本车默认兜底：本软件专为缤越 COOL 2022 开发，车机连料号和车型代号
+            // 都一个读不到时，按本车处理，让专车功能（挡位仲裁/方控/车门/电压）照常生效。
+            // 边界：车机一旦报了「别的车」（别的料号 / 别的车型代号 / 裸报 ECARX），
+            // 一律不兜底，回落通用平台 —— 绝不用本车的挡位映射去套别人的车。
+            if (!app.onepve.geelyconsole.utils.SystemUtils.reportsNonDefaultVehicle()) {
+                Log.i(TAG, "No self-reported hardware id; fallback to built-in Binyue COOL (SX11 / E02) platform");
+                return new BinyueCoolPlatform();
+            }
+            Log.i(TAG, "Vehicle self-reports a different model/chip; not defaulting to Binyue COOL");
         } catch (Throwable t) {
             Log.w(TAG, "Platform detection fallback due to: " + t.getMessage());
         }
@@ -127,6 +134,9 @@ public class VehiclePlatformFactory {
      * 未命中的车型一律回落基准兜底（宁缺勿猜）。
      */
     public static String resolveModelDisplayName(String modelCode) {
+        // 本车默认兜底（车机连型号都没自报）时按本车显示，不写「未知」吓车主。
+        // 放在最前，是因为 modelCode 此刻可能为空串或默认值。
+        if (app.onepve.geelyconsole.utils.SystemUtils.isDefaultModelFallback()) return "缤越COOL";
         if (modelCode == null) return "未知车型";
         String code = modelCode.toUpperCase();
         // 主机料号 → 板族名称（仅当传进来的是主机代号时生效，车型代号优先）
