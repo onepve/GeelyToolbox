@@ -732,8 +732,12 @@ const currentTrimPreset = computed(() => {
   }
 
   // 通用/其他车型：按左到右排布纯粹配置
+  // 注意：缤越 COOL 冠军版也放这里兜底一份。车型识别万一降级（料号读不到、
+  // 或 ROM 改了自报串），冠军版车主仍能在本列表里选到自己那档，
+  // 不会因为「识别不到 COOL」就只剩旗舰/尊贵/舒适三个没关系的选项。
   return {
     trims: [
+      { name: '冠军版', title: '冠军版' },
       { name: '旗舰', title: '旗舰' },
       { name: '尊贵', title: '尊贵' },
       { name: '舒适', title: '舒适' }
