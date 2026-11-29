@@ -1867,6 +1867,19 @@ public class SystemUtils {
             } catch (Throwable ignored) {}
             String trimName = detectVehicleTrim(context, logFile);
             summary.put("trim_name", trimName);
+            // 档位来源：车主手选 / 日志特征确证 / 无依据留空。
+            // 这个字段是「summary 会不会跟 all.log 对不上」的关键——
+            // 过去档位是按「没有 L2、没有电动尾门」反推的，车机从没这么说过。
+            try {
+                String trimSource = "no_evidence_blank";
+                if (trimName != null && !trimName.trim().isEmpty()) {
+                    android.content.SharedPreferences sp0 = PrefUtils.getAppPreferences(context);
+                    String manual = (sp0 == null) ? "" : sp0.getString("custom_vehicle_trim", "");
+                    trimSource = (manual != null && manual.trim().equals(trimName.trim()))
+                            ? "self_selected" : "from_log_features";
+                }
+                summary.put("trim_source", trimSource);
+            } catch (Throwable ignored) {}
             try {
                 app.onepve.geelyconsole.hal.IVehiclePlatform currentPlat = app.onepve.geelyconsole.hal.VehiclePlatformFactory.getPlatform(context);
                 if (currentPlat != null) {
@@ -2515,7 +2528,9 @@ public class SystemUtils {
         if ("热擎".equals(baseTrim) || "热擎版".equals(baseTrim)) return "热擎";
         if ("冠军".equals(baseTrim) || "冠军版".equals(baseTrim)) return "冠军版";
         if ("Battle".equals(baseTrim) || "Battle版".equals(baseTrim)) return "Battle";
-        return "激擎";
+        // 没有任何依据时绝不替车主猜档位：过去这里默认 return "激擎"，
+        // 结果冠军版车主在没提供日志的情况下被认成「激擎」，凭空高一个档。
+        return "";
     }
 
     private static final java.util.Map<String, String> sMd5Cache = new java.util.concurrent.ConcurrentHashMap<>();

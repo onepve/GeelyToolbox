@@ -128,6 +128,17 @@ public class BinyueCool2022BaselineTest {
         if ("IHU624G".equals(app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("IHU624G")))
             passes++; else failures++;
 
+        // 6. 档位「无依据不猜」门禁
+        // 真实事故：冠军版车主在没提供日志时被默认成「激擎」，凭空高一个档；
+        // 提供日志后又被反推成「热擎」，凭空低一个档。两次都是助手替车主猜的。
+        // 铁律：没有日志特征确证、车主也没手选时，档位必须是空，由车主自己选。
+        try {
+            String detected = app.onepve.geelyconsole.utils.SystemUtils.detectVehicleTrim(null, null);
+            if (detected == null || detected.trim().isEmpty()) passes++; else failures++;
+        } catch (Throwable t) {
+            failures++;
+        }
+
         System.out.println("     缤越 COOL 基准验证结果: " + passes + " 项通过, " + failures + " 项失败");
         return failures;
     }
