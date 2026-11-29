@@ -97,6 +97,20 @@ public class BinyueCool2022BaselineTest {
         if (platform.getDefaultFuelCapacityLiters() == 45.0) passes++; else failures++;
         if (platform.getAudioDecodeStrategy() == IVehiclePlatform.AudioDecodeStrategy.HARD_FIRST_WITH_SOFT_FALLBACK) passes++; else failures++;
 
+        // 4. 冠军版料号回归门禁（IHU535G）
+        // 真实事故：冠军版车主装完后被报成「热擎」最低配、平台名写死 IHU516G。
+        // 根因是平台路由曾靠厂商标识（ECARX）宽兜底、芯片识别又缺 535 分支。
+        // 这里锁死：同族料号必须能被正确提取并进同一平台，不得冒用别人的料号。
+        String championChip = app.onepve.geelyconsole.utils.SystemUtils.extractChipCode(
+                "ecarx/IHU535G/IHU535G:9/PQ2A.190405.003/362");
+        if ("IHU535G".equals(championChip)) passes++; else failures++;
+        // 主机代号提取必须对同族料号一律生效，不能只认 516
+        if ("IHU516G".equals(app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("IHU516G"))) passes++; else failures++;
+        // 缺料号时如实返回空，严禁伪造一个具体料号
+        if (app.onepve.geelyconsole.utils.SystemUtils.extractChipCode("SX11A3") == null) passes++; else failures++;
+        // 同族料号共用同一平台编码（挡位映射/音频策略/油箱容积随平台走，不随料号分叉）
+        if (BinyueCoolPlatform.PLATFORM_CODE.equals(platform.getPlatformCode())) passes++; else failures++;
+
         System.out.println("     缤越 COOL 基准验证结果: " + passes + " 项通过, " + failures + " 项失败");
         return failures;
     }

@@ -627,6 +627,7 @@ const currentTrimPreset = computed(() => {
   if (store.deviceInfo.is_binyue_cool_model || code.includes('binyue_cool') || name.includes('COOL') || model.includes('SX11')) {
     return {
       trims: [
+        { name: '冠军版', title: '冠军版' },
         { name: 'Battle', title: 'Battle' },
         { name: '激擎', title: '激擎' },
         { name: '热擎', title: '热擎' }

@@ -28,6 +28,91 @@ public class BootReceiver extends BroadcastReceiver {
 
     private static final String TAG = "GeelyToolbox_Boot";
 
+    /** 用户存储是否已解锁（锁定引导阶段读到的是设备加密存储，偏好可能为空） */
+    private static boolean isUserUnlocked(android.content.Context context) {
+        try {
+            android.os.UserManager um = (android.os.UserManager) context.getSystemService(android.content.Context.USER_SERVICE);
+            return um == null || um.isUserUnlocked();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 解锁后补拉服务。
+     *
+     * <p>为什么要专门做这一步：车机冷启动会先派发 LOCKED_BOOT_COMPLETED，
+     * 此刻用户存储仍处于加密锁定状态，普通偏好读到的是空值或默认值。
+     * 服务内部大量依赖偏好判断开关，在锁定阶段硬拉只会启动即失败，
+     * 车主看到的现象就是「开机不自启，必须手动点一次才有效」。</p>
+     *
+     * <p>做法：运行时监听解锁广播 + 每 5 秒轮询兜底，解锁瞬间把服务拉起来；
+     * 最多等约 5 分钟即自行放弃监听，不留常驻负担。</p>
+     */
+    private static void scheduleStartAfterUnlock(final Context context) {
+        try {
+            final Context appCtx = context.getApplicationContext();
+            final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+            final boolean[] started = {false};
+
+            final Runnable launch = new Runnable() {
+                @Override
+                public void run() {
+                    if (started[0]) return;
+                    try {
+                        appCtx.unregisterReceiver(sUnlockReceiver);
+                    } catch (Throwable ignored) {}
+                    sUnlockReceiver = null;
+                    started[0] = true;
+                    handler.removeCallbacksAndMessages(null);
+                    AppLogger.i("开机守护", "用户存储已解锁，补拉常驻服务");
+                    try {
+                        VehicleAutomationService.syncState(appCtx);
+                        AppLogger.i("系统启动", "启动取证 | 解锁补拉服务完成 | 开机已过 "
+                                + (android.os.SystemClock.elapsedRealtime() / 1000) + "秒");
+                    } catch (Throwable t) {
+                        AppLogger.e("开机守护", "解锁补拉服务异常: " + t.getMessage());
+                    }
+                }
+            };
+
+            sUnlockReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent i) {
+                    if (isUserUnlocked(c)) launch.run();
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter();
+            filter.addAction(Intent.ACTION_USER_UNLOCKED);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            appCtx.registerReceiver(sUnlockReceiver, filter);
+
+            final int[] ticks = {0};
+            final Runnable poll = new Runnable() {
+                @Override
+                public void run() {
+                    if (started[0]) return;
+                    if (isUserUnlocked(appCtx)) { launch.run(); return; }
+                    if (ticks[0]++ >= 60) {   // 约 5 分钟后放弃，不留常驻负担
+                        try {
+                            appCtx.unregisterReceiver(sUnlockReceiver);
+                        } catch (Throwable ignored) {}
+                        sUnlockReceiver = null;
+                        started[0] = true;
+                        AppLogger.w("开机守护", "等待解锁超时，放弃本次补拉（等下次唤醒广播再拉）");
+                        return;
+                    }
+                    handler.postDelayed(this, 5000);
+                }
+            };
+            handler.postDelayed(poll, 2000);
+        } catch (Throwable t) {
+            AppLogger.w("开机守护", "解锁补拉注册失败: " + t.getMessage());
+        }
+    }
+
+    private static android.content.BroadcastReceiver sUnlockReceiver;
+
     @Override
     public void onReceive(final Context context, Intent intent) {
         if (context == null || intent == null) return;
@@ -72,8 +157,32 @@ public class BootReceiver extends BroadcastReceiver {
         SharedPreferences bootPrefs = app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(context);
         boolean autostartEnabled = bootPrefs != null ? bootPrefs.getBoolean("autostart_enabled", true) : true;
         boolean tempAutostartForRabbit = bootPrefs != null ? bootPrefs.getBoolean("temp_autostart_for_rabbit", false) : false;
+        // 引导阶段取证：锁定引导（Direct Boot）期读到的偏好可能与解锁后不是同一份存储，
+        // 一旦这里读到 false 就永久不自启，车主会觉得「必须手点一次才有用」。
+        // 所以把「哪份存储、读到什么」一并记进守护日志，下次冷启动失败可一眼定位。
+        AppLogger.i("开机守护", "自启判定 | 存储=" + (bootPrefs == null ? "读取失败" : "已读到")
+                + " | autostart_enabled=" + autostartEnabled
+                + " | temp_autostart_for_rabbit=" + tempAutostartForRabbit
+                + " | 用户已解锁=" + isUserUnlocked(context));
         if (!autostartEnabled && !tempAutostartForRabbit) {
+            // 只有在用户存储已解锁、确实读到车主自己关闭时才放行不自启；
+            // 锁屏引导阶段读到的 false 属于「还没解锁、读不到真实偏好」，不能当成车主主动关闭，
+            // 否则车主每次冷启动都不会自启，只能手点一次，正是「必须手动点击才有效」的成因。
+            if (!isUserUnlocked(context)) {
+                AppLogger.i("开机守护", "用户存储尚未解锁，偏好未就绪，改在解锁后补拉服务");
+                scheduleStartAfterUnlock(context);
+                return;
+            }
             AppLogger.i("开机守护", "车主已关闭开机自启动守护，车辆启动时不自动拉起工具箱后台服务");
+            return;
+        }
+
+        // 引导阶段（未解锁）直接拉起服务会读到加密存储、拿不到真实偏好，
+        // 服务自身多处依赖偏好，硬拉只会启动即失败，车主感知仍是「不开机自启」。
+        // 因此未解锁一律推迟到解锁后再拉，服务在完整环境下一次到位。
+        if (!isUserUnlocked(context)) {
+            AppLogger.i("开机守护", "用户存储尚未解锁，推迟到解锁后拉起服务");
+            scheduleStartAfterUnlock(context);
             return;
         }
 

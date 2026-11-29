@@ -19,7 +19,7 @@
               </span>
             </div>
             <div class="text-[14.5px] text-car-sub font-bold leading-normal">
-              吉利缤越 COOL (2022款 / E02 / IHU516G / Android 9) 专车深度实测调优，其他车型车友请自行评估后安全安装。
+              吉利缤越 COOL (2022款 / E02 平台 / IHU516G · IHU535G / Android 9) 专车深度实测调优，其他车型车友请自行评估后安全安装。
             </div>
           </div>
         </div>

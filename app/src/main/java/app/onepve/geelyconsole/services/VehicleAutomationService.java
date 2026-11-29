@@ -500,7 +500,13 @@ public class VehicleAutomationService extends Service {
     public static void syncState(Context context) {
         if (context == null) return;
         try {
-            SharedPreferences prefs = context.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
+            // 冷启动关键：开机未解锁时普通偏好读到的是空/旧值，会让「是否该运行」判错。
+            // 统一走可处理 Direct Boot 的读取入口（持有 context 的静态方法，不能用 this）。
+            SharedPreferences prefs = app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(context);
+            if (prefs == null) {
+                Log.w(TAG, "syncState: 偏好读取失败（可能处于锁定引导阶段），本次跳过");
+                return;
+            }
             boolean voiceMaster = prefs.getBoolean("voice_master_switch", true);
             boolean wheelMaster = prefs.getBoolean("wheel_master_switch", true);
             voiceMasterSwitch = voiceMaster;
@@ -664,6 +670,46 @@ public class VehicleAutomationService extends Service {
     }
 
     @Override
+    public SharedPreferences getSharedPreferences(String name, int mode) {
+        try {
+            return super.getSharedPreferences(name, mode);
+        } catch (Throwable t) {
+            // 冷启动阶段（用户未解锁）读写普通存储会抛异常。
+            // 本服务有二十多处直接读偏好，逐处改易漏，改在这里统一兜底：
+            // 读不到就用设备加密存储那份，服务照常起来，不再「启动即崩」。
+            try {
+                return createDeviceProtectedStorageContext().getSharedPreferences(name, mode);
+            } catch (Throwable ignored) {
+                return new android.content.SharedPreferences() {
+                    public java.util.Map<String, ?> getAll() { return new java.util.HashMap<>(); }
+                    public String getString(String k, String d) { return d; }
+                    public java.util.Set<String> getStringSet(String k, java.util.Set<String> d) { return d; }
+                    public int getInt(String k, int d) { return d; }
+                    public long getLong(String k, long d) { return d; }
+                    public float getFloat(String k, float d) { return d; }
+                    public boolean getBoolean(String k, boolean d) { return d; }
+                    public boolean contains(String k) { return false; }
+                    public Editor edit() {
+                        return new Editor() {
+                            public Editor putString(String k, String v) { return this; }
+                            public Editor putStringSet(String k, java.util.Set<String> v) { return this; }
+                            public Editor putInt(String k, int v) { return this; }
+                            public Editor putLong(String k, long v) { return this; }
+                            public Editor putFloat(String k, float v) { return this; }
+                            public Editor putBoolean(String k, boolean v) { return this; }
+                            public Editor remove(String k) { return this; }
+                            public Editor clear() { return this; }
+                            public boolean commit() { return false; }
+                            public void apply() {}
+                        };
+                    }
+                    public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+                    public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}
+                };
+            }
+        }
+    }
+
     public void onCreate() {
         super.onCreate();
         try {
@@ -672,6 +718,12 @@ public class VehicleAutomationService extends Service {
             sBootProbeT0 = android.os.SystemClock.elapsedRealtime();
         }
         probe("服务 onCreate 入口");
+        // 冷启动取证前提：界面尚未拉起时 appContext 还是空的，
+        // 日志开关判定会退回默认值、启动记录也进不了环形缓冲，
+        // 车主看到的就是「开机没自启」，实际自启了却没有痕迹可查。
+        // 服务是用车功能的主通道，必须自己把日志上下文立起来，不能等界面来点。
+        app.onepve.geelyconsole.utils.AppLogger.init(this);
+        probe("日志上下文已建立");
         serviceBootTimestampMs = System.currentTimeMillis();
         serviceStartElapsedMs = android.os.SystemClock.elapsedRealtime();
         isRunning = true;
@@ -2086,6 +2138,10 @@ public class VehicleAutomationService extends Service {
                             volt = rawVolt / 100.0f;
                         } else if (rawVolt >= 9000 && rawVolt <= 16500) {
                             volt = rawVolt / 1000.0f;
+                        } else if (rawVolt >= 9 && rawVolt <= 16) {
+                            // 整数伏报文（本机型实测输出，如 13 表示 13V）：
+                            // 缺这一档会让电压恒为 0，胶囊一直显示「采集中」，车主看不到电瓶电压
+                            volt = rawVolt;
                         }
 
                         // 只有在 9.0V ~ 16.5V 车规安全范围内才更新内存（纯内存流转，零高频磁盘擦写）

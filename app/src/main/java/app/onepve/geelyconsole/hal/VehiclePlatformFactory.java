@@ -95,13 +95,19 @@ public class VehiclePlatformFactory {
                 return new BinruiCoolPlatform();
             }
 
-            // 4. 缤越 COOL / 亿咖通 E02 / IHU516G (SX11) 双代号检测 (SX11 + IHU516 或 E02/ECARX 基准)
-            boolean isBinyueCoolModel = hardwareFingerprint.contains("SX11") || hardwareFingerprint.contains("COOLRAY");
-            boolean isIhu516 = hardwareFingerprint.contains("IHU516") || hardwareFingerprint.contains("516");
-            if ((isBinyueCoolModel && isIhu516) || hardwareFingerprint.contains("ECARX") || hardwareFingerprint.contains("GEELY")) {
-                Log.i(TAG, "Detected Geely Binyue COOL (E02 / IHU516G) Platform");
+            // 4. 缤越 COOL / 亿咖通 E02 基准平台（SX11 板族）
+            // 主机代号是车机自报的权威标识：IHU516G 与 IHU535G 同属 SX11-E02 板族，
+            // 由 SystemUtils.extractChipCode 统一抽取，名单外新型号料号也能正确归位。
+            String chipCode = app.onepve.geelyconsole.utils.SystemUtils.extractChipCode(hardwareFingerprint);
+            boolean isE02BoardChip = "IHU516G".equals(chipCode) || "IHU535G".equals(chipCode);
+            if (isE02BoardChip) {
+                Log.i(TAG, "Detected Geely Binyue COOL (SX11 / E02 " + chipCode + ") Platform");
                 return new BinyueCoolPlatform();
             }
+            // 铁律：仅凭厂商标识（ECARX/GEELY）绝不认车型。厂商名只说明是亿咖通车机，
+            // 不代表是缤越 COOL；靠它宽兜底会把星越 L、星瑞等车型冒充成缤越 COOL，
+            // 用错挡位映射与油箱容积，伤害远大于回落通用平台。
+            // 未命中的车型一律回落通用 AOSP 平台（宁缺勿猜）。
         } catch (Throwable t) {
             Log.w(TAG, "Platform detection fallback due to: " + t.getMessage());
         }
@@ -123,6 +129,11 @@ public class VehiclePlatformFactory {
     public static String resolveModelDisplayName(String modelCode) {
         if (modelCode == null) return "未知车型";
         String code = modelCode.toUpperCase();
+        // 主机料号 → 板族名称（仅当传进来的是主机代号时生效，车型代号优先）
+        if (code.startsWith("IHU")) {
+            if (code.startsWith("IHU535") || code.startsWith("IHU516")) return "缤越COOL（SX11 / E02 板族）";
+            return "未知车型";
+        }
         if (code.contains("SX11")) return "缤越/缤越COOL";
         if (code.contains("FE6A")) return "缤瑞COOL";
         if (code.contains("SS13")) return "帝豪L HiP";

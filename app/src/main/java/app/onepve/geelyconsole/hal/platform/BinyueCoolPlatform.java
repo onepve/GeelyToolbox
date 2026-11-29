@@ -10,7 +10,10 @@ import app.onepve.geelyconsole.utils.GearStateMachine;
 import app.onepve.geelyconsole.utils.SteeringWheelKeyManager;
 
 /**
- * 吉利缤越 COOL (亿咖通 E02 / IHU516G) 原厂硬件平台适配器
+ * 吉利缤越 COOL (亿咖通 E02 / SX11 板族) 原厂硬件平台适配器
+ *
+ * <p>本平台覆盖 SX11-E02 整板族：主机代号 IHU516G、IHU535G 等同族料号
+ * 共用同一套挡位映射、音频策略与油箱容积，仅显示名随实车料号变化。</p>
  */
 public class BinyueCoolPlatform implements IVehiclePlatform {
     private static final String TAG = "BinyueCoolPlatform";
@@ -18,6 +21,7 @@ public class BinyueCoolPlatform implements IVehiclePlatform {
 
     private IVehicleKeyAdapter keyAdapter;
     private IVehicleSensorAdapter sensorAdapter;
+    private String cachedPlatformName;
 
     @Override
     public String getPlatformCode() {
@@ -25,8 +29,16 @@ public class BinyueCoolPlatform implements IVehiclePlatform {
     }
 
     @Override
-    public String getPlatformName() {
-        return "吉利缤越 COOL (E02 / IHU516G)";
+    public synchronized String getPlatformName() {
+        // 显示名跟随实车自报料号，避免同族新车机被写成固定的 IHU516G
+        if (cachedPlatformName == null) {
+            String chip = app.onepve.geelyconsole.utils.SystemUtils.getHardwareChip();
+            if (chip == null || chip.isEmpty() || chip.startsWith("UNKNOWN")) {
+                chip = "E02";
+            }
+            cachedPlatformName = "吉利缤越 COOL (E02 / " + chip + ")";
+        }
+        return cachedPlatformName;
     }
 
     @Override

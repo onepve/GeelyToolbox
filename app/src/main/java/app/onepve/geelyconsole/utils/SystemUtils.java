@@ -1452,30 +1452,60 @@ public class SystemUtils {
         return def;
     }
 
+    /** 主机代号规范格式：IHU 前缀 + 3~4 位数字 + 可选 G 后缀（如 IHU516G / IHU535G / IHU8155） */
+    private static final java.util.regex.Pattern CHIP_CODE_PATTERN =
+            java.util.regex.Pattern.compile("IHU\\s*([0-9]{3,4})G?", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 从任意硬件指纹串中抽取主机代号（如 "ecarx/IHU535G/IHU535G:9/..." → "IHU535G"）。
+     *
+     * <p>核心准则：主机代号以车机自报为准，不依赖人工预注册名单。
+     * 遇到名单外的新型号料号，首次上报即可正确归类，不必等公开资料补齐。
+     * 公开资料层只用于「车机没自报型号时」的车型代号换算。</p>
+     *
+     * @param raw 任意硬件指纹串（项目属性 / 整机型号 / ROM 标识）
+     * @return 规范代号；无法抽取时返回 null
+     */
+    public static String extractChipCode(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        java.util.regex.Matcher m = CHIP_CODE_PATTERN.matcher(raw);
+        if (!m.find()) return null;
+        String digits = m.group(1);
+        // 8155 为高通座舱平台代号，历史命名不带 G 后缀，保持兼容
+        if ("8155".equals(digits)) return "IHU8155";
+        return "IHU" + digits + "G";
+    }
+
     public static String getHardwareChip() {
-        String projectInfo = getSystemProp("ro.boot.ecarx_projectinfo", "");
-        if (projectInfo.contains("624")) return "IHU624G";
-        if (projectInfo.contains("521")) return "IHU521G";
-        if (projectInfo.contains("516")) return "IHU516G";
-        if (projectInfo.contains("510")) return "IHU510G";
-        if (projectInfo.contains("8155")) return "IHU8155";
-        
-        String model = getCleanDeviceModel().toUpperCase();
+        // 1. 原厂出厂房属性最权威，命中即用
+        String fromProject = extractChipCode(getSystemProp("ro.boot.ecarx_projectinfo", ""));
+        if (fromProject != null) return fromProject;
+
+        // 2. 整机型号直读：车机自报型号就是权威代号，覆盖名单外新型号（如 IHU535G）
+        String model = getCleanDeviceModel().toUpperCase(java.util.Locale.US);
+        String fromModel = extractChipCode(model);
+        if (fromModel != null) return fromModel;
+
+        // 3. 车型代号 → 主机代号 预注册名单（公开资料层，仅在车机未自报型号时兜底）
         if (model.contains("SX11") || model.contains("516")) return "IHU516G";
         if (model.contains("SS13") || model.contains("521")) return "IHU521G";
         if (model.contains("FE6A") || model.contains("510")) return "IHU510G";
         if (model.contains("624")) return "IHU624G";
         if (model.contains("8155")) return "IHU8155";
-        
+
+        // 4. 主板平台属性
         String platform = getSystemProp("ro.board.platform", "");
         if (!platform.isEmpty()) {
             String clean = platform.toUpperCase().replaceAll("[^A-Z0-9]", "");
+            String fromBoard = extractChipCode(clean);
+            if (fromBoard != null) return fromBoard;
             if ("ECARXP".equals(clean) || "ECARX".equals(clean)) {
-                return "IHU516G"; // 亿咖通 E02 核心默认平台代号
+                return "IHU516G"; // 亿咖通 E02 核心板默认料号（历史值，仅主板属性裸报时使用）
             }
             return clean;
         }
-        return "IHU516G";
+        // 铁律：全都取不到时如实上报未知，严禁伪造一个具体料号冒充识别结果
+        return "UNKNOWN_CHIP";
     }
 
     public static String getVinLast6() {
@@ -1574,7 +1604,8 @@ public class SystemUtils {
                 return model;
             }
         } catch (Throwable ignored) {}
-        return "IHU516G";
+        // 铁律：读不到型号就如实上报未知，严禁拿别的料号（如 IHU516G）冒充本机型号
+        return "UNKNOWN_MODEL";
     }
 
     public static JSONObject dumpFullSystemLogcat(Context context) {
@@ -2352,16 +2383,19 @@ public class SystemUtils {
                 boolean hasTailgate = countAvailableMatches(allLog, "POWERTAILGATE") > 0;
                 boolean hasRollshade = countAvailableMatches(allLog, "INFO_ID_WINDOW_ROLLSHADE") > 0;
 
+                // 只有确证「有」才向上判档；三条特征全无时，「没查到」绝不等于「低配」。
+                // 反面教材：缤越 COOL 冠军版的实车配置不含 L2、电动尾门、电动遮阳帘，
+                // 旧逻辑却把它直接推定成热擎，把车主自己的车说错了一个档，属于凭空臆测。
                 if (hasL2Traffic || hasTailgate || hasRollshade) {
                     return "激擎";
                 }
-
-                // 无 L2、无电动尾门、无电动遮阳帘时，判定为热擎
-                return "热擎";
+                // 特征不足以下结论时，如实返回空，由车主在卡片里自行选定，绝不替车主猜
+                return "";
             }
         }
 
         if ("热擎".equals(baseTrim) || "热擎版".equals(baseTrim)) return "热擎";
+        if ("冠军".equals(baseTrim) || "冠军版".equals(baseTrim)) return "冠军版";
         if ("Battle".equals(baseTrim) || "Battle版".equals(baseTrim)) return "Battle";
         return "激擎";
     }

@@ -115,7 +115,15 @@ public class AppLogger {
      * 判断是否为每次开机自检必显的基准模块（不受任何开关控制，永久记录）
      */
     public static boolean isSystemBaseline(String module) {
-        return "车辆迎宾".equals(module) || "系统启动".equals(module) || "屏幕采集".equals(module);
+        // 冷启动取证必须无条件常驻：车主反馈「开机没自启」时，
+        // 唯一能回答这个问题的就是开机那几行记录。
+        // 原先「自启判定」「开机守护」被折进「电源与系统」，而该模块默认关闭，
+        // 结果是自启了也没留下任何痕迹，问题永远查不清。这几类归入基础自检，不受开关过滤。
+        if (module == null) return false;
+        String norm = module.trim();
+        if ("车辆迎宾".equals(norm) || "系统启动".equals(norm) || "屏幕采集".equals(norm)) return true;
+        // 开机/自启/解锁相关的取证标签一律常驻
+        return norm.startsWith("开机") || norm.startsWith("自启") || norm.startsWith("解锁");
     }
 
     public static String normalizeModule(String module) {
@@ -131,6 +139,11 @@ public class AppLogger {
         if (ctx != null) appContext = ctx.getApplicationContext();
     }
 
+    /** 是否已拿到上下文（服务先于界面启动时可能还没有） */
+    public static boolean isInitialized() {
+        return appContext != null;
+    }
+
     public static boolean isModuleEnabled(String module) {
         if (isSystemBaseline(module)) return true;
         String norm = normalizeModule(module);
@@ -139,15 +152,26 @@ public class AppLogger {
             Boolean def = DEFAULT_MODULE_STATES.get(norm);
             return def != null && def;
         }
-        android.content.SharedPreferences prefs = appContext.getSharedPreferences(PREFS_LOG_SWITCHES, android.content.Context.MODE_PRIVATE);
         Boolean def = DEFAULT_MODULE_STATES.get(norm);
-        return prefs.getBoolean(norm, def != null && def);
+        try {
+            // 冷启动关键：服务先于界面启动时往往处于锁定引导阶段，
+            // 此时直读 CE 存储会抛 IllegalStateException，日志开关判定一崩，
+            // 整个启动取证就全丢了 —— 车主看到的是「开机没自启」，实际是自启了但没留下痕迹。
+            // 统一走可处理 Direct Boot 的读取入口。
+            android.content.SharedPreferences prefs =
+                    app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
+            if (prefs == null) return def != null && def;
+            return prefs.getBoolean(norm, def != null && def);
+        } catch (Throwable t) {
+            return def != null && def;
+        }
     }
 
     public static void setModuleEnabled(String module, boolean enabled) {
         if (appContext == null) return;
         String norm = normalizeModule(module);
-        android.content.SharedPreferences prefs = appContext.getSharedPreferences(PREFS_LOG_SWITCHES, android.content.Context.MODE_PRIVATE);
+        android.content.SharedPreferences prefs = app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
+        if (prefs == null) return;
         prefs.edit().putBoolean(norm, enabled).apply();
     }
 

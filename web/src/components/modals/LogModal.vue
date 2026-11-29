@@ -112,7 +112,7 @@
       >
         <div class="flex items-center justify-between bg-car-item rounded-2xl px-5 py-2.5 border border-car-border text-[13.5px] font-bold font-mono text-car-text">
           <div class="flex items-center space-x-4">
-            <span class="text-car-sub">车型平台：<strong class="text-car-accent">{{ logMeta.modelCode || 'SX11A3' }} ({{ logMeta.chip || 'IHU516G' }})</strong></span>
+            <span class="text-car-sub">车型平台：<strong class="text-car-accent">{{ logMeta.modelCode || '车辆信息读取中' }}（{{ logMeta.chip || '主机代号未识别' }}）</strong></span>
             <span class="text-car-sub">大小：<strong class="text-car-accent">{{ logMeta.sizeStr || exportSizeStr || '约 500 KB' }}</strong></span>
             <span class="text-car-sub">抓取时间：<strong class="text-car-accent">{{ logMeta.capturedTime || '刚刚抓取' }}</strong></span>
           </div>
@@ -557,8 +557,8 @@ const exportSizeStr = ref('');
 
 // 云端免密上传与 20s 倒计时相关状态
 const logMeta = ref({
-  chip: 'IHU516G',
-  modelCode: 'SX11A3',
+  chip: '',
+  modelCode: '',
   vinLast6: '000000',
   path: '',
   filename: '',
@@ -611,8 +611,8 @@ function checkExistingLog() {
     if (raw) {
       const res = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (res && res.exists && res.path) {
-        logMeta.value.chip = res.chip || 'IHU516G';
-        logMeta.value.modelCode = res.modelCode || 'SX11A3';
+        logMeta.value.chip = res.chip || '';
+        logMeta.value.modelCode = res.modelCode || '';
         logMeta.value.vinLast6 = res.vinLast6 || '000000';
         logMeta.value.path = res.path;
         logMeta.value.filename = res.filename || '';
@@ -705,7 +705,7 @@ function confirmUpload() {
   // 本地先行生成 6 位随机识别码：即使弱网回执超时，车机屏幕也能立刻展示双码
   localUploadCode.value = String(Math.floor(100000 + Math.random() * 900000));
   extractedCode.value = localUploadCode.value;
-  const targetPath = logMeta.value.path || ('/sdcard/Download/' + (exportFileName.value || 'SX11A3_IHU516_log.zip'));
+  const targetPath = logMeta.value.path || ('/sdcard/Download/' + (exportFileName.value || 'Geely_Log.zip'));
   try {
     bridge.call('uploadDiagnosticLog', targetPath, localUploadCode.value);
   } catch (e) {
@@ -774,15 +774,15 @@ window.onLogcatDumpFinished = (res) => {
   exportFinished.value = true;
   exportPercent.value = 100;
   if (res && res.success) {
-    exportFileName.value = res.filename || 'SX11A3_IHU516_log.zip';
+    exportFileName.value = res.filename || 'Geely_Log.zip';
     exportSizeStr.value = res.sizeStr || '';
     exportStepText.value = '✓ ' + (res.message || '全量脱敏日志打包完成');
     
     // 更新元数据
     const capturedTime = res.capturedTime || new Date().toLocaleString();
     logMeta.value = {
-      chip: res.chip || 'IHU516G',
-      modelCode: res.modelCode || 'SX11A3',
+      chip: res.chip || '',
+      modelCode: res.modelCode || '',
       vinLast6: res.vinLast6 || '000000',
       path: res.path || ('/sdcard/Download/' + exportFileName.value),
       filename: exportFileName.value,
