@@ -3388,25 +3388,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         return;
                     }
 
-                    // 1. 安全拦截：检测到系统设置/核心包名坚决拦截
-                    try {
-                        PackageManager pm = getPackageManager();
-                        PackageInfo pi = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-                        if (pi != null && pi.packageName != null) {
-                            String pkg = pi.packageName;
-                            if (isDangerousSystemPackage(pkg)) {
-                                mainHandler.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        showToast("【安全拦截】该 APK 为系统核心组件（" + pkg + "），禁止直接安装！");
-                                    }
-                                });
-                                return;
-                            }
-                        }
-                    } catch (Exception ignored) {}
-
-                    // 2. 直装前置自动确保白名单开启，并调起安全安装器
+                    // 直装走系统安装器，签名不匹配时系统自己会拒绝，不会把车机装死；
+                    // 真正致命的只有卡兔子主题注入（会绕开签名校验覆盖系统组件），那条路径的拦截保留在注入/导出流程里。
+                    // 直装前置自动确保白名单开启，并调起安全安装器
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
