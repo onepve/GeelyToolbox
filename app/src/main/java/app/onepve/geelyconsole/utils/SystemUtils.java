@@ -1752,15 +1752,18 @@ public class SystemUtils {
             if (listener != null) listener.onProgress(15, "正在汇总整车底层日志...");
             File rawLogFile = new File(tempDir, "raw_all.log");
             int ringLines = 0;
-            // 【v1.8.33】缓冲平时是关的（省 CPU）。抓包这一刻先打开并补建 logd 历史，
-            //   否则车主点按钮之前刚做的换挡/开门就拿不到了。
+            // 【v1.8.36】缓冲改为常开：读线程逐行抄录，环形缓冲本身就是最近 2~3 分钟的连续历史。
+            //   这里只要确认开关处于打开状态即可，不再追补 logd（追补会把旧行追加到新行之后）。
             try {
                 app.onepve.geelyconsole.services.VehicleAutomationService.enableRawRingAndBackfill();
             } catch (Throwable ignored) {}
             try {
                 ringLines = app.onepve.geelyconsole.services.VehicleAutomationService.rawRingSize();
             } catch (Throwable ignored) {}
-            if (ringLines >= 5000) {
+            // 门槛从 5000 行降到 500 行：常开之后刚开机三十秒就够 500 行，
+            // 而 logd 被常驻读线程抽干后只剩几秒容量，退回去拍快照必然抓不到完整车况。
+            // 只有真正一行都没有时（服务刚起、读线程还没抄到东西）才退回快照。
+            if (ringLines >= 500) {
                 // 主源：内存全量缓冲（流式写盘，不拼巨型字符串）
                 try {
                     ringLines = app.onepve.geelyconsole.services.VehicleAutomationService.dumpRawRingToFile(rawLogFile);

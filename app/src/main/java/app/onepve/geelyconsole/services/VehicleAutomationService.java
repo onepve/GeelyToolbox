@@ -195,13 +195,12 @@ public class VehicleAutomationService extends Service {
             new java.util.concurrent.atomic.AtomicReferenceArray<>(RAW_RING_CAPACITY);
     private static final java.util.concurrent.atomic.AtomicLong RAW_RING_SEQ =
             new java.util.concurrent.atomic.AtomicLong(0L);
-    // 【v1.8.33 性能修正】默认关闭。
-    // 历史包袱：此前写死 true，等于「只要车开着，读线程每读到一行就要做一次原子自增+取模+数组写」。
-    //   车机洪峰实测 787~863 行/秒，这活全压在 logcat 读线程上，读端一旦跟不上产出速度，
-    //   logd 就把该读者队列的行丢掉 —— 表现为管道没断但车门/挡位信号整段消失。
-    //   而这份缓冲平时根本没人用：它只在车主点【抓日志】时才写盘。平时开着纯属白烧 CPU。
-    // 现在改为按需：平时 false（每行只判一个 volatile 布尔，纳秒级）；点抓日志时先补建历史再开。
-    private static volatile boolean rawRingEnabled = false;
+    // 【v1.8.36 恢复常开】v1.8.33 曾以「省 CPU」为由改成默认关闭、抓包时才临时打开，
+    //   同一次改动还漏掉了读线程里的 appendRawRing 调用，缓冲从此恒空 —— 抓包只能退回
+    //   logcat 快照，而 logd 早被常驻读线程抽干，只剩开机那几秒。省下的代价实测也不成立：
+    //   车机洪峰 787~863 行/秒 × 约 40ns/行 ≈ 每秒 34 微秒，占单核万分之零点三。
+    //   现在恢复常开，让环形缓冲始终是最近 2~3 分钟的连续历史，油量/挡位/方控才抓得到。
+    private static volatile boolean rawRingEnabled = true;
 
     /** 读线程每读到一行就抄进环形缓冲（无锁，代价约 40ns/行）。 */
     static void appendRawRing(String line) {
@@ -248,36 +247,18 @@ public class VehicleAutomationService extends Service {
     }
 
     /**
-     * 抓日志时按需开启环形缓冲，并先把 logd 里的历史补进来。
+     * 抓日志前的兜底准备（v1.8.36 起缓冲常开，这里通常什么都不用做）。
      *
-     * 为什么要有这一步：缓冲平时是关的（省 CPU），但如果直接开，
-     * 车主点「抓日志」那一刻之前发生的事就只剩读线程往后抄的部分，
-     * 这次的换挡/开门操作很可能已经在点按钮之前就做完了 —— 那就白抓。
+     * 为什么历史上一度要「补建」：v1.8.33 为了省 CPU 把缓冲改成默认关闭、
+     * 抓包时才临时打开，于是打开之前发生的事只能靠 `logcat -d` 补一段进来。
+     * 但那次改动同时漏掉了读线程里的抄录调用，缓冲永远是空的，
+     * 结果「先补历史再打开」只剩补历史那几秒 —— 正是抓包只能拿到开机片段的成因。
      *
-     * 所以开启时先跑一次 `logcat -d` 把 logd 现存快照整体补进缓冲（当作历史段），
-     * 再由读线程往后续（实时段），两段首尾自然衔接。
-     * 补历史失败不影响实时抄录，最多是历史段短一些。
+     * 现在缓冲常开、读线程逐行抄录，环形缓冲本身就是最近 2~3 分钟的连续历史，
+     * 不再需要也不应该再从 logcat 追补（追补会把旧行追加到新行之后，顺序会乱）。
+     * 保留本方法只为兼容既有调用点，无副作用。
      */
     public static void enableRawRingAndBackfill() {
-        if (rawRingEnabled) return;
-        // 先补历史：此刻读线程还没开始抄，不会和实时段打架
-        try {
-            Process p = new ProcessBuilder("logcat", "-d", "-v", "time", "-t", "20000")
-                    .redirectErrorStream(true).start();
-            java.io.BufferedReader br = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getInputStream()), 4096);
-            String l;
-            int n = 0;
-            while ((l = br.readLine()) != null) {
-                RAW_RING.set((int) (RAW_RING_SEQ.getAndIncrement() % RAW_RING_CAPACITY), l);
-                n++;
-            }
-            br.close();
-            p.destroy();
-            AppLogger.i("系统启动", "抓包环形缓冲补建历史 " + n + " 行");
-        } catch (Throwable t) {
-            AppLogger.w("系统启动", "抓包环形缓冲补建历史失败(不影响实时抄录): " + t.getMessage());
-        }
         rawRingEnabled = true;
     }
 
@@ -1277,6 +1258,11 @@ public class VehicleAutomationService extends Service {
                         ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "time", "-b", "all");
                         pb.redirectErrorStream(true);
                         logcatProcess = pb.start();
+                        // 【v1.8.36 补回】通道建立计数。此前的「建立=0 断开=0」是死计数器
+                        // （只有声明与拼接，从无自增点），车友反馈读不到日志时会被这个恒 0 误导成
+                        // 「通道根本没建起来」。这里如实记账，订阅缓冲区与实际建立次数一并留证。
+                        sLogcatBuildCount++;
+                        sLogcatBuf = "all";
                         AppLogger.i("系统日志", "Logcat 实时监听守护线程已建立就绪");
 
                         BufferedReader reader = new BufferedReader(new InputStreamReader(logcatProcess.getInputStream()), 1024);
@@ -1296,13 +1282,19 @@ public class VehicleAutomationService extends Service {
                                     if (stamp.compareTo(streamStartStamp) >= 0) {
                                         bufferDrained = true;
                                         AppLogger.i("系统日志", "Logcat 历史缓冲抽干就绪 (跳过 " + drainLinesCount + " 行旧日志)，正式进入实时信号监听");
-                                    } else {
-                                        continue;
                                     }
-                                } else {
-                                    //无时间戳的续行（堆栈等）跟随上一行判定，历史段内一并丢弃
-                                    continue;
                                 }
+                                // 【v1.8.36 补回】历史段的行不参与实时信号解析，但它们正是开机以来的
+                                // 历史录像，必须先进内存缓冲，抓包才有历史段可看。跨界那一行同样只抄一次。
+                                appendRawRing(line);
+                                if (!bufferDrained) continue;
+                            } else {
+                                // 【v1.8.36 补回】读线程把每一行原样抄进内存全量缓冲。
+                                // v1.8.33 整块还原读取内核时漏掉了这一句调用，appendRawRing 变成
+                                // 只有定义、没有调用点的死代码，缓冲恒为空 → 抓包永远退回
+                                // `logcat -d` 快照 → 车主点「抓日志」只能拿到开机那几秒，
+                                // 油量/挡位/方控这些靠读日志的信号整段丢失。
+                                appendRawRing(line);
                             }
                             parseLogLine(line);
                         }
@@ -1698,6 +1690,10 @@ public class VehicleAutomationService extends Service {
                 break;
             }
         }
+        // 【v1.8.36 补回】管道吞吐计数。v1.8.33 还原读取内核时把这里的调用一起删了，
+        // 于是信号快照里的「读到 N 行 / 命中 M 行」永远是 0 —— 车主和排查者会误判成
+        // 「一行都读不到」。计数本身几纳秒，必须在白名单判定这一刻真实记账。
+        app.onepve.geelyconsole.utils.KeySignalRecorder.countLineRead(isInterested);
         if (!isInterested) return;
 
         // 【应用层时间戳软栅栏 (Timestamp Gate)】：毫秒级丢弃开机前的陈旧录像日志

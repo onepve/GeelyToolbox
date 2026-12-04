@@ -161,7 +161,24 @@ public class AppLogger {
             android.content.SharedPreferences prefs =
                     app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
             if (prefs == null) return def != null && def;
-            return prefs.getBoolean(norm, def != null && def);
+            if (prefs.contains(norm)) {
+                return prefs.getBoolean(norm, def != null && def);
+            }
+            // 【v1.8.36 补回】本版把八个记录开关的存放位置从 log_module_switches 换到了统一设置，
+            // 但没有搬旧值：老车主升级后，之前开过的开关全成孤儿，八项一起回落默认关闭，
+            // 应用自己的日志从此一条不写。这里做只读兜底——新位置没有就回老位置取，
+            // 不写任何东西（避免在读取路径上产生副作用）；车主一旦重新拨动开关，
+            // setModuleEnabled 会把值写进新位置，此后新位置优先。
+            try {
+                android.content.SharedPreferences legacy =
+                        appContext.getSharedPreferences(PREFS_LOG_SWITCHES, android.content.Context.MODE_PRIVATE);
+                if (legacy != null && legacy.contains(norm)) {
+                    return legacy.getBoolean(norm, def != null && def);
+                }
+            } catch (Throwable ignored) {
+                // Direct Boot 未解锁时读 CE 存储会抛异常，回落默认值即可
+            }
+            return def != null && def;
         } catch (Throwable t) {
             return def != null && def;
         }
