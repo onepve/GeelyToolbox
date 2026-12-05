@@ -251,15 +251,11 @@ jobs:
             echo "⚡ 正在同步【测试通道】至 R2..."
             aws s3 cp output/GeelyConsole.apk "${BUCKET}GeelyToolbox-beta.apk" \
               --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-            aws s3 cp output/GeelyConsole.apk "${BUCKET}GeelyPilot-beta.apk" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
             aws s3 cp /tmp/version-beta.json "${BUCKET}version-beta.json" \
               --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
           else
             echo "🚀 正在同步【正式通道】至 R2..."
             aws s3 cp output/GeelyConsole.apk "${BUCKET}GeelyToolbox.apk" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-            aws s3 cp output/GeelyConsole.apk "${BUCKET}GeelyPilot.apk" \
               --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
             aws s3 cp /tmp/version.json "${BUCKET}version.json" \
               --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
@@ -289,9 +285,7 @@ jobs:
                 "https://dl.onepve.com/GeelyToolbox/version-beta.json",
                 "https://dl.onepve.com/GeelyToolbox/apps.json",
                 "https://dl.onepve.com/GeelyToolbox/GeelyToolbox.apk",
-                "https://dl.onepve.com/GeelyToolbox/GeelyPilot.apk",
-                "https://dl.onepve.com/GeelyToolbox/GeelyToolbox-beta.apk",
-                "https://dl.onepve.com/GeelyToolbox/GeelyPilot-beta.apk"
+                "https://dl.onepve.com/GeelyToolbox/GeelyToolbox-beta.apk"
               ]}' || true
             echo ">> Cloudflare CDN 刷新指令已下发！"
           fi
