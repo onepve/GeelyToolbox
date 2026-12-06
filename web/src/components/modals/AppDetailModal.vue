@@ -96,8 +96,14 @@
             </button>
           </template>
 
-          <!-- 3. 下载完成：提供直接覆盖安装与重新下载按钮 -->
+          <!-- 3. 下载完成：提供直接覆盖安装、原生文件管理手动安装与重新下载按钮 -->
           <template v-else-if="currentTask?.status === 'completed'">
+            <button 
+              @click="handleOpenFileManager"
+              class="min-h-[66px] px-6 bg-car-item border-2 border-car-border text-car-sub hover:text-car-text hover:border-car-border-light rounded-2xl font-black text-[17px] cursor-pointer shadow-sm transition-all flex items-center"
+            >
+               打开文件管理
+            </button>
             <button 
               @click="handleInstallDownloaded"
               :class="[
@@ -220,5 +226,11 @@ function handleInstallDownloaded() {
   const filename = currentTask.value?.savedFileName || app.value.filename;
   bridge.call('installDownloadedApk', filename);
   showToast(`正在调起系统安装: ${filename}`);
+}
+
+// 系统安装器拒装时的手动兜底：直接调起车机原生文件管理（默认停在 Download 文件夹）
+function handleOpenFileManager() {
+  bridge.call('openFileManager');
+  showToast('已打开车机文件管理，安装包在 Download 文件夹里，点一下即可手动安装');
 }
 </script>
