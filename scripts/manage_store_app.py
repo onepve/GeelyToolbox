@@ -255,7 +255,7 @@ def update_store_app(new_apk_path, target_app_id=None, custom_filename=None, cus
         
     apps_data['apps_count'] = len(apps_data['apps'])
     apps_data['total_apps'] = len(apps_data['apps'])
-    apps_data['total'] = len(apps_data['apps']) + 1
+    apps_data['total'] = len(apps_data['apps'])
     apps_data['updated_at'] = today
 
     # 6. 上传新 APK
