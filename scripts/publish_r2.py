@@ -137,18 +137,8 @@ def main():
                 if os.path.exists(apps_json_path):
                     os.remove(apps_json_path)
 
-    # 无论测试版还是正式版，统一生成全国实时油价权威基准 /tmp/oil-price.json
-    export_oil_prices()
+    # 油价数据由云端 Worker 统一写入 R2，本库不再生成/上传 oil-price.json
 
-def export_oil_prices():
-    try:
-        sync_script = os.path.join(REPO_DIR, "scripts/sync_oil_price.py")
-        if os.path.exists(sync_script):
-            cmd = ["python3", sync_script]
-            subprocess.run(cmd, cwd=REPO_DIR, check=True)
-            print(">> 成功通过 sync_oil_price.py 动态同步国家发改委最新油价至 /tmp/oil-price.json")
-    except Exception as e:
-        print(f"Warning: dynamic export_oil_prices failed: {e}")
 
 if __name__ == "__main__":
     main()

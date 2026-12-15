@@ -265,12 +265,6 @@ jobs:
             fi
           fi
 
-          if [ -f /tmp/oil-price.json ]; then
-            echo "⚡ 正在同步全国油价元数据至 R2..."
-            aws s3 cp /tmp/oil-price.json "${BUCKET}oil-price.json" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-          fi
-
       - name: Purge Cloudflare CDN Cache
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
