@@ -25,20 +25,38 @@ for ident,path,marker,required,forbidden in CONTRACTS:
 for path in ('web/src/App.vue','app/src/main/assets/toolbox_ui.html'):
     mutated=dict(files);mutated[path]='<style>button {color:white}</style>'
     results.append({'id':'button-focus:'+path,'caught':'button-focus:'+path in evaluate(mutated)})
-# 换肤/切页签流畅度：把三条修复分别回退，必须被拦下
+# 换肤/切页签流畅度：亮度调节与弹窗动画已彻底拔除，回退写法必须全部被拦下
 _m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
-    'applyDim(getDayBrightness());','document.documentElement.style.filter="brightness(0.88)";')
+    'function loadSaved()','function loadSaved(){document.documentElement.style.filter="brightness(0.88)";')
 results.append({'id':'theme-root-filter-banned','caught':'theme-root-filter-banned' in evaluate(_m)})
-_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace('function applyDim(','function applyDimGone(')
-results.append({'id':'theme-dim-layer-missing','caught':'theme-dim-layer-missing' in evaluate(_m)})
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
+    'function loadSaved()','function applyDim(b){return b;}\nfunction loadSaved()')
+results.append({'id':'theme-dim-layer-banned','caught':'theme-dim-layer-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
+    'function loadSaved()','export function getDayBrightness(){return 1.0;}\nfunction loadSaved()')
+results.append({'id':'theme-brightness-api-banned','caught':'theme-brightness-api-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/ThemeV2Panel.vue']=files['web/src/components/ThemeV2Panel.vue'].replace(
+    'function onSetMode(m)','function stepBrightness(d){return d;}\nfunction onSetMode(m)')
+results.append({'id':'theme-brightness-ui-banned','caught':'theme-brightness-ui-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/modals/ModalWrapper.vue']=files['web/src/components/modals/ModalWrapper.vue'].replace(
+    '<style scoped>','<style scoped>\n@keyframes modalCardIn{from{opacity:0}}')
+results.append({'id':'modal-transition-banned','caught':'modal-transition-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/modals/ModalWrapper.vue']=files['web/src/components/modals/ModalWrapper.vue'].replace(
+    '<Teleport to="body">','<Teleport to="body"><transition name="x">')
+results.append({'id':'modal-transition-wrapper-banned','caught':'modal-transition-wrapper-banned' in evaluate(_m)})
+for _rel in ('web/src/views/BodyView.vue', 'web/src/components/modals/AboutModal.vue'):
+    _m=dict(files); _m[_rel]=files[_rel].replace('class="', 'class=" transition-all ', 1)
+    results.append({'id':'ui-transition-banned:'+_rel,
+                    'caught':any(f.startswith('ui-transition-banned:'+_rel) for f in evaluate(_m))})
+_m=dict(files); _m['web/src/components/modals/AboutModal.vue']=files['web/src/components/modals/AboutModal.vue'].replace(
+    '<div ', '<transition name="x"><div ', 1)
+results.append({'id':'ui-transition-wrapper-banned','caught':any('ui-transition-wrapper-banned' in f for f in evaluate(_m))})
 _m=dict(files)
 _src=files['web/src/theme/themes.js'].replace('NO_TRANSITION_CLASS','NOOP_CLASS').replace('tb-no-transition','tb-gone')
 _m['web/src/theme/themes.js']=_src
 results.append({'id':'theme-switch-no-transition-gate-missing','caught':'theme-switch-no-transition-gate-missing' in evaluate(_m)})
 _m=dict(files); _m['web/src/App.vue']=files['web/src/App.vue'].replace('.tb-no-transition','.tb-removed-gate')
 results.append({'id':'theme-switch-no-transition-css-missing','caught':'theme-switch-no-transition-css-missing' in evaluate(_m)})
-_m=dict(files); _m['web/src/components/SubTabs.vue']=files['web/src/components/SubTabs.vue'].replace('suppressTransitionsBriefly','voidFn')
-results.append({'id':'subtabs-no-transition-gate-missing','caught':'subtabs-no-transition-gate-missing' in evaluate(_m)})
 _m=dict(files); _m[JAVA+'MainActivity.java']=files[JAVA+'MainActivity.java'].replace('"启动耗时", "段2','"启动耗时", "seg2')
 results.append({'id':'boot-segment-timing-missing:段2','caught':'boot-segment-timing-missing:段2' in evaluate(_m)})
 

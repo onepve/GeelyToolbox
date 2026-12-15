@@ -13,7 +13,7 @@
           <button 
             @click="activeTab = 'all'"
             :class="[
-              'min-h-[52px] px-5 rounded-2xl font-black text-[16px] cursor-pointer transition-all border-2 flex items-center space-x-2',
+ 'min-h-[52px] px-5 rounded-2xl font-black text-[16px] cursor-pointer border-2 flex items-center space-x-2',
               activeTab === 'all'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -28,7 +28,7 @@
           <button 
             @click="activeTab = 'recommended'"
             :class="[
-              'min-h-[52px] px-5 rounded-2xl font-black text-[16px] cursor-pointer transition-all border-2 flex items-center space-x-2',
+ 'min-h-[52px] px-5 rounded-2xl font-black text-[16px] cursor-pointer border-2 flex items-center space-x-2',
               activeTab === 'recommended'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -50,7 +50,7 @@
           </span>
           <button 
             @click="refreshPresetStates"
-            class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-border-light text-[13.5px] font-black cursor-pointer shadow-sm transition-all"
+ class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-border-light text-[13.5px] font-black cursor-pointer shadow-sm "
           >
             刷新状态
           </button>
@@ -66,14 +66,14 @@
               v-model="searchQuery"
               type="text" 
               placeholder="搜索应用名称或包名 (如: 高德, ecarx, 微信, 音乐)..."
-              class="w-full min-h-[54px] pl-5 pr-12 rounded-2xl bg-car-item border-2 border-car-border text-car-text text-[16px] font-bold focus:border-car-accent outline-none shadow-sm transition-all"
+ class="w-full min-h-[54px] pl-5 pr-12 rounded-2xl bg-car-item border-2 border-car-border text-car-text text-[16px] font-bold focus:border-car-accent outline-none shadow-sm "
             />
             <span v-if="searchQuery" @click="searchQuery = ''" class="absolute right-4 top-1/2 -translate-y-1/2 text-car-sub hover:text-car-text text-[18px] cursor-pointer">✕</span>
           </div>
           <button 
             @click="loadApps(true)"
             :disabled="isLoading"
-            class="min-h-[54px] px-6 rounded-2xl border-2 border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[16px] cursor-pointer shadow-sm transition-all shrink-0 flex items-center space-x-2"
+ class="min-h-[54px] px-6 rounded-2xl border-2 border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[16px] cursor-pointer shadow-sm shrink-0 flex items-center space-x-2"
           >
             <span>{{ isLoading ? '正在刷新...' : '刷新列表' }}</span>
           </button>
@@ -88,7 +88,7 @@
               :key="t.key"
               @click="currentType = t.key"
               :class="[
-                'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer transition-all',
+ 'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer ',
                 currentType === t.key
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -105,7 +105,7 @@
               :key="s.key"
               @click="currentState = s.key"
               :class="[
-                'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer transition-all',
+ 'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer ',
                 currentState === s.key
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -125,7 +125,7 @@
           <div 
             v-for="app in filteredApps" 
             :key="app.pkg"
-            class="bg-car-item hover:bg-car-hover border border-car-border rounded-xl p-3.5 flex items-center justify-between shadow-sm transition-all"
+ class="bg-car-item hover:bg-car-hover border border-car-border rounded-xl p-3.5 flex items-center justify-between shadow-sm "
           >
             <!-- 左侧信息 -->
             <div class="flex items-center space-x-3.5 min-w-0 flex-1 pr-4">
@@ -172,7 +172,7 @@
                 @click="handleToggleFreeze(app)"
                 :disabled="!!freezingPackages[app.pkg]"
                 :class="[
-                  'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer shadow-sm transition-all flex items-center justify-center',
+ 'min-h-[50px] px-4 rounded-xl border-2 text-[14.5px] font-black cursor-pointer shadow-sm flex items-center justify-center',
                   freezingPackages[app.pkg]
                     ? 'border-car-border text-car-sub bg-car-card opacity-50 cursor-not-allowed'
                     : (app.frozen
@@ -222,7 +222,7 @@
                   @click="confirmPresetFreeze('com.ecarx.appstore', '吉利应用商店')"
                   :disabled="!!freezingPackages['com.ecarx.appstore'] || presetStates['com.ecarx.appstore'] === 'not_installed'"
                   :class="[
-                    'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 transition-all flex items-center justify-center shadow-sm',
+ 'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 flex items-center justify-center shadow-sm',
                     presetStates['com.ecarx.appstore'] === 'not_installed'
                       ? 'bg-car-card border-car-border text-car-sub opacity-50 cursor-not-allowed'
                       : (freezingPackages['com.ecarx.appstore']
@@ -260,7 +260,7 @@
                   @click="confirmPresetFreeze('com.ecarx.multimedia', '原厂多媒体伴听')"
                   :disabled="!!freezingPackages['com.ecarx.multimedia'] || presetStates['com.ecarx.multimedia'] === 'not_installed'"
                   :class="[
-                    'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 transition-all flex items-center justify-center shadow-sm',
+ 'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 flex items-center justify-center shadow-sm',
                     presetStates['com.ecarx.multimedia'] === 'not_installed'
                       ? 'bg-car-card border-car-border text-car-sub opacity-50 cursor-not-allowed'
                       : (freezingPackages['com.ecarx.multimedia']
@@ -298,7 +298,7 @@
                   @click="confirmPresetFreeze('com.edog.car', '原厂云听车机版')"
                   :disabled="!!freezingPackages['com.edog.car'] || presetStates['com.edog.car'] === 'not_installed'"
                   :class="[
-                    'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 transition-all flex items-center justify-center shadow-sm',
+ 'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 flex items-center justify-center shadow-sm',
                     presetStates['com.edog.car'] === 'not_installed'
                       ? 'bg-car-card border-car-border text-car-sub opacity-50 cursor-not-allowed'
                       : (freezingPackages['com.edog.car']
@@ -336,7 +336,7 @@
                   @click="confirmPresetFreeze('com.bytedance.byteautoservice', '火山车娱')"
                   :disabled="!!freezingPackages['com.bytedance.byteautoservice'] || presetStates['com.bytedance.byteautoservice'] === 'not_installed'"
                   :class="[
-                    'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 transition-all flex items-center justify-center shadow-sm',
+ 'w-[155px] min-h-[50px] px-2 rounded-xl border-2 font-black text-[13.5px] shrink-0 flex items-center justify-center shadow-sm',
                     presetStates['com.bytedance.byteautoservice'] === 'not_installed'
                       ? 'bg-car-card border-car-border text-car-sub opacity-50 cursor-not-allowed'
                       : (freezingPackages['com.bytedance.byteautoservice']

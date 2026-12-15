@@ -8,12 +8,12 @@
       <!-- 卡片 1：车载原生文件管理 (整卡点击大卡片) -->
       <div 
         @click="openFileManager"
-        class="rounded-3xl border-2 border-car-border p-6 shadow-2xl transition-all bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[260px]"
+ class="rounded-3xl border-2 border-car-border p-6 shadow-2xl bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[260px]"
       >
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <div class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">
+ <div class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">
                 车载原生文件管理
               </div>
               <HelpDot
@@ -38,7 +38,7 @@
           </div>
           <button 
             @click.stop="openModal('cleanDownload')"
-            class="h-[52px] px-5 bg-car-item border border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm transition-all whitespace-nowrap"
+ class="h-[52px] px-5 bg-car-item border border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm whitespace-nowrap"
           >
             清理下载目录
           </button>
@@ -48,12 +48,12 @@
       <!-- 卡片 2：局域网无线快传 (整卡点击大卡片) -->
       <div 
         @click="showQrCode"
-        class="rounded-3xl border-2 border-car-border p-6 shadow-2xl transition-all bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[260px]"
+ class="rounded-3xl border-2 border-car-border p-6 shadow-2xl bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[260px]"
       >
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <div class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">
+ <div class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">
                 局域网无线快传
               </div>
               <HelpDot
@@ -89,12 +89,12 @@
         <!-- 应用高级管理 (整卡点击) -->
         <div 
           @click="openAllApps"
-          class="rounded-3xl border-2 border-car-border p-5 shadow-2xl transition-all bg-car-card flex-1 min-w-0 flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[120px]"
+ class="rounded-3xl border-2 border-car-border p-5 shadow-2xl bg-car-card flex-1 min-w-0 flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[120px]"
         >
           <div class="flex flex-col space-y-2.5">
             <div class="flex items-center justify-between pb-2.5 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
-                <div class="text-[20px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">
+ <div class="text-[20px] font-black text-car-text tracking-wide group-hover:text-car-accent ">
                   整车应用高级管理
                 </div>
                 <HelpDot
@@ -126,12 +126,12 @@
         <!-- 专家模式卡兔子主题安装通道 (整卡点击，默认全量常驻展示) -->
         <div 
           @click="store.settings.expert_rabbit ? openRabbitGuideModal() : confirmUnlockExpert()"
-          class="rounded-3xl border-2 border-car-border p-5 shadow-2xl transition-all bg-car-card flex-1 min-w-0 flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[120px]"
+ class="rounded-3xl border-2 border-car-border p-5 shadow-2xl bg-car-card flex-1 min-w-0 flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group min-h-[120px]"
         >
           <div class="flex flex-col space-y-2.5">
             <div class="flex items-center justify-between pb-2.5 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
-                <div class="text-[20px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">
+ <div class="text-[20px] font-black text-car-text tracking-wide group-hover:text-car-accent ">
                   卡兔子主题通道
                 </div>
                 <HelpDot
@@ -157,7 +157,7 @@
             </span>
             <button 
               @click.stop="confirmUnlockExpert"
-              class="h-[50px] px-4 rounded-xl border font-black text-[13px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-4 rounded-xl border font-black text-[13px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
               :class="store.settings.expert_rabbit ? 'bg-car-item border-car-border text-car-sub hover:text-car-text' : 'bg-car-item border-car-accent text-car-accent'"
             >
               {{ store.settings.expert_rabbit ? '恢复锁定' : '解锁专家模式' }}
@@ -222,7 +222,7 @@
           </div>
           <button
             @click.stop="confirmTogglePermanentLock"
-            class="h-[50px] px-5 rounded-xl border font-black text-[13.5px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-5 rounded-xl border font-black text-[13.5px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
             :class="store.settings.whitelist_permanent_lock ? 'bg-car-item border-car-border text-car-accent' : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
           >
             {{ store.settings.whitelist_permanent_lock ? '已锁定' : '确认锁定' }}

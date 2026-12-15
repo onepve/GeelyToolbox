@@ -68,13 +68,13 @@
           <template v-if="currentTask?.status === 'downloading'">
             <button 
               @click="pauseDownload"
-              class="min-h-[66px] px-8 bg-car-item border-2 border-amber-500/60 text-amber-400 hover:border-amber-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md transition-all flex items-center"
+ class="min-h-[66px] px-8 bg-car-item border-2 border-amber-500/60 text-amber-400 hover:border-amber-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md flex items-center"
             >
                暂停下载
             </button>
             <button 
               @click="cancelDownload"
-              class="min-h-[66px] px-8 bg-car-item border-2 border-rose-500/60 text-rose-400 hover:border-rose-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md transition-all flex items-center"
+ class="min-h-[66px] px-8 bg-car-item border-2 border-rose-500/60 text-rose-400 hover:border-rose-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md flex items-center"
             >
                取消下载
             </button>
@@ -84,13 +84,13 @@
           <template v-else-if="currentTask?.status === 'paused'">
             <button 
               @click="resumeDownload"
-              class="min-h-[66px] px-8 bg-car-item border-2 border-car-accent text-car-text hover:border-car-accent rounded-2xl font-black text-[19px] cursor-pointer shadow-md transition-all flex items-center"
+ class="min-h-[66px] px-8 bg-car-item border-2 border-car-accent text-car-text hover:border-car-accent rounded-2xl font-black text-[19px] cursor-pointer shadow-md flex items-center"
             >
                继续下载
             </button>
             <button 
               @click="cancelDownload"
-              class="min-h-[66px] px-8 bg-car-item border-2 border-rose-500/60 text-rose-400 hover:border-rose-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md transition-all flex items-center"
+ class="min-h-[66px] px-8 bg-car-item border-2 border-rose-500/60 text-rose-400 hover:border-rose-400 rounded-2xl font-black text-[19px] cursor-pointer shadow-md flex items-center"
             >
                取消下载
             </button>
@@ -100,14 +100,14 @@
           <template v-else-if="currentTask?.status === 'completed'">
             <button 
               @click="handleOpenFileManager"
-              class="min-h-[66px] px-6 bg-car-item border-2 border-car-border text-car-sub hover:text-car-text hover:border-car-border-light rounded-2xl font-black text-[17px] cursor-pointer shadow-sm transition-all flex items-center"
+ class="min-h-[66px] px-6 bg-car-item border-2 border-car-border text-car-sub hover:text-car-text hover:border-car-border-light rounded-2xl font-black text-[17px] cursor-pointer shadow-sm flex items-center"
             >
                打开文件管理
             </button>
             <button 
               @click="handleInstallDownloaded"
               :class="[
-                'min-h-[66px] rounded-2xl font-black transition-all flex items-center cursor-pointer shadow-lg',
+ 'min-h-[66px] rounded-2xl font-black flex items-center cursor-pointer shadow-lg',
                 isMapApp
                   ? 'px-6 bg-car-item border border-car-border text-car-text hover:border-car-border-light text-[17px]'
                   : 'px-10 bg-car-item border-2 border-emerald-500 text-emerald-400 hover:border-emerald-400 text-[20px]'
@@ -117,7 +117,7 @@
             </button>
             <button 
               @click="handleInstallAction"
-              class="min-h-[66px] px-6 bg-car-card border border-car-border text-car-sub hover:text-car-text rounded-2xl font-bold text-[16px] cursor-pointer shadow-sm transition-all"
+ class="min-h-[66px] px-6 bg-car-card border border-car-border text-car-sub hover:text-car-text rounded-2xl font-bold text-[16px] cursor-pointer shadow-sm "
             >
               重新下载
             </button>
@@ -127,7 +127,7 @@
           <template v-else>
             <button 
               @click="handleInstallAction"
-              class="min-h-[66px] px-10 bg-car-item border-2 border-car-accent rounded-2xl text-car-text font-black text-[21px] cursor-pointer hover:border-car-accent shadow-lg transition-all"
+ class="min-h-[66px] px-10 bg-car-item border-2 border-car-accent rounded-2xl text-car-text font-black text-[21px] cursor-pointer hover:border-car-accent shadow-lg "
             >
               {{ actionButtonText }}
             </button>

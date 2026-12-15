@@ -4,13 +4,13 @@
     <SubTabs :tabs="voiceTabs" v-model="activeTab" />
 
     <!-- Tab 1: 换挡语音 — 顶部全车语音总闸 + 1 张分组卡（卡头=换挡总开关，卡内四挡各自独立） -->
-    <div v-if="activeTab === 'gear'" class="flex flex-col space-y-4">
+    <div v-if="mountedTabs.gear" v-show="activeTab === 'gear'" class="flex flex-col space-y-4">
       <!-- 全车语音播报总闸：唯一入口，置于 Tab1 顶部便于一键静音；
            只放 Tab1，绝不做成全 Tab 常驻（否则会把功能卡片挤到屏幕外） -->
       <div
         @click="toggleVoiceMasterSwitch"
         :class="[
-          'rounded-3xl border-2 px-5 py-3 flex items-center justify-between cursor-pointer select-none transition-all duration-150 active:scale-[0.995]',
+ 'rounded-3xl border-2 px-5 py-3 flex items-center justify-between cursor-pointer select-none duration-150 active:scale-[0.995]',
           store.vehicleAuto.voice_master_switch
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border shadow-sm'
@@ -69,7 +69,7 @@
     </div>
 
     <!-- Tab 3: 车门语音 — 模式卡(二选一) + 门卡 -->
-    <div v-if="activeTab === 'door'" class="flex flex-col gap-y-[8px]">
+    <div v-if="mountedTabs.door" v-show="activeTab === 'door'" class="flex flex-col gap-y-[8px]">
       <!-- 第一层：选播报方式，二选一，不套娃 -->
       <VoiceGroupCard
         title="车门播报方式"
@@ -109,7 +109,7 @@
     </div>
 
     <!-- Tab: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
-    <div v-if="activeTab === 'body'" class="flex flex-col space-y-4">
+    <div v-if="mountedTabs.body" v-show="activeTab === 'body'" class="flex flex-col space-y-4">
       <VoiceGroupCard
         title="电动尾门"
         tag="后备箱"
@@ -142,7 +142,7 @@
             <button
               type="button"
               @click.stop="openModal('frameLearning', { ts: Date.now() })"
-              class="shrink-0 h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[14px] cursor-pointer active:scale-95 transition-all"
+ class="shrink-0 h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[14px] cursor-pointer active:scale-95 "
             >
               开始观察
             </button>
@@ -152,12 +152,12 @@
     </div>
 
     <!-- Tab 6: 音乐音源优先级与回退调度 -->
-    <div v-if="activeTab === 'media'" class="flex flex-col space-y-4">
-      <AudioView />
+    <div v-if="mountedTabs.media" v-show="activeTab === 'media'" class="flex flex-col space-y-4">
+      <AudioView :active="activeTab === 'media'" />
     </div>
 
     <!-- Tab 7: 专属主题语音包 (整套换装中枢) -->
-    <div v-if="activeTab === 'packs'" class="flex flex-col space-y-4">
+    <div v-if="mountedTabs.packs" v-show="activeTab === 'packs'" class="flex flex-col space-y-4">
       <FeatureCard 
         id="voice_theme_mgr"
         title="车载专属语音主题包 (整套一键换装)" 
@@ -188,19 +188,19 @@
             <div class="flex items-center space-x-2.5 shrink-0">
               <button 
                 @click="openModal('voiceThemeImport')"
-                class="min-h-[50px] px-4 bg-car-card border-2 border-car-accent text-car-text font-black text-[15px] rounded-xl cursor-pointer hover:border-car-accent shadow-md transition-all flex items-center space-x-1.5 whitespace-nowrap"
+ class="min-h-[50px] px-4 bg-car-card border-2 border-car-accent text-car-text font-black text-[15px] rounded-xl cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-1.5 whitespace-nowrap"
               >
                 <span>导入语音包 (.zip)</span>
               </button>
               <button 
                 @click="openModal('qrCode')"
-                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-all whitespace-nowrap"
+ class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
               >
                 手机扫码制作
               </button>
               <button 
                 @click="loadVoiceThemes"
-                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-all whitespace-nowrap"
+ class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
               >
                 刷新
               </button>
@@ -227,27 +227,27 @@
               <div class="flex items-center space-x-2.5 shrink-0">
                 <button 
                   @click="testThemeVoice('')"
-                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
                 >
                   试听样音
                 </button>
                 <button 
                   @click="confirmClearAllCustomVoices"
-                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
                 >
                   清空自选
                 </button>
                 <button 
                   v-if="activeThemeName"
                   @click="applyVoiceTheme('')"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
                 >
                   恢复原声
                 </button>
                 <button 
                   v-else
                   @click="confirmForceRestoreFactory"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-border text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-border text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
                 >
                   重装原声
                 </button>
@@ -258,7 +258,7 @@
             <div 
               v-for="theme in voiceThemes" 
               :key="theme.id"
-              class="border-2 rounded-2xl p-4 flex items-center justify-between shadow-sm transition-all border-solid"
+ class="border-2 rounded-2xl p-4 flex items-center justify-between shadow-sm border-solid"
               :class="activeThemeName === theme.name
                 ? 'bg-car-item border-car-border border-l-[5px] border-l-car-accent'
                 : 'bg-car-item border-car-border'"
@@ -279,20 +279,20 @@
               <div class="flex items-center space-x-2.5 shrink-0">
                 <button 
                   @click="testThemeVoice(theme.name)"
-                  class="min-h-[50px] w-[100px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[100px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
                 >
                   试听样音
                 </button>
                 <button 
                   v-if="activeThemeName !== theme.name"
                   @click="applyVoiceTheme(theme.name)"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-text font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-text font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
                 >
                   整套启用
                 </button>
                 <button 
                   @click="confirmDeleteTheme(theme.name)"
-                  class="min-h-[50px] w-[80px] bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text hover:text-rose-400 font-black text-[14.5px] rounded-xl cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+ class="min-h-[50px] w-[80px] bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text hover:text-rose-400 font-black text-[14.5px] rounded-xl cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
                 >
                   删除
                 </button>
@@ -331,6 +331,10 @@ import AudioView from './AudioView.vue';
 import { useConfigModal } from '../composables/useConfigModal';
 
 const activeTab = ref('gear');
+// 页签面板常驻：首次点开才挂载，之后只切可见性，不再拆了重建。
+// 五个页签全是 v-if 的话，每切一次都要把整块表单重建、重新挂监听，老车机上就是一顿卡。
+const mountedTabs = ref({ gear: true, door: false, body: false, media: false, packs: false });
+watch(activeTab, (key) => { if (key) mountedTabs.value[key] = true; });
 const voiceTabs = computed(() => [
   { id: 'gear', name: '换挡与驾驶模式' },
   { id: 'door', name: store.vehicleAuto.voice_door_mode_universal === true ? '车门合并播报' : '车门分门播报' },
@@ -582,8 +586,8 @@ const doorModes = computed(() => [
 // 不是 voice_enable_door_open —— 后者改了不生效，是本次对账查出的真 bug。
 const DOOR_UNIVERSAL_KEYS = ['voice_enable_door_universal_open', 'voice_enable_door_universal_close'];
 const doorUniversalItems = computed(() => [
-  { voiceKey: 'door_open', settingKey: 'voice_enable_door_universal_open', label: '开门播报', line: '车门已打开', active: store.vehicleAuto.voice_enable_door_universal_open !== false },
-  { voiceKey: 'door_close', settingKey: 'voice_enable_door_universal_close', label: '关门播报', line: '车门已关闭', active: store.vehicleAuto.voice_enable_door_universal_close !== false }
+  { voiceKey: 'door_open', settingKey: 'voice_enable_door_universal_open', label: '开门播报', line: '车门已打开', active: gateOn('voice_gate_door_universal') && store.vehicleAuto.voice_enable_door_universal_open !== false },
+  { voiceKey: 'door_close', settingKey: 'voice_enable_door_universal_close', label: '关门播报', line: '车门已关闭', active: gateOn('voice_gate_door_universal') && store.vehicleAuto.voice_enable_door_universal_close !== false }
 ]);
 function toggleDoorUniversalAll() { setGroupAll('voice_gate_door_universal', !gateOn('voice_gate_door_universal')); }
 
@@ -608,8 +612,8 @@ function doorItemsOf(pos) {
   const ok = 'voice_enable_door_' + pos;
   const ck = ok + '_close';
   return [
-    { voiceKey: 'door_' + pos, settingKey: ok, label: '开门', line: m.openLine, active: store.vehicleAuto[ok] !== false },
-    { voiceKey: 'door_' + pos + '_close', settingKey: ck, label: '关门', line: m.closeLine, active: store.vehicleAuto[ck] !== false }
+    { voiceKey: 'door_' + pos, settingKey: ok, label: '开门', line: m.openLine, active: gateOn('voice_gate_door_' + pos) && store.vehicleAuto[ok] !== false },
+    { voiceKey: 'door_' + pos + '_close', settingKey: ck, label: '关门', line: m.closeLine, active: gateOn('voice_gate_door_' + pos) && store.vehicleAuto[ck] !== false }
   ];
 }
 function toggleDoorAll(pos) {
@@ -720,6 +724,7 @@ onMounted(() => {
   window.refreshVoiceThemes = loadVoiceThemes;
   // 「车速达标」卡片的「唤醒歌曲设置」快捷跳转入口：切到大类后自动定位音乐音源优先级标签
   window.addEventListener('toolbox-goto-media-priority', () => {
+    mountedTabs.value.media = true;
     activeTab.value = 'media';
   });
   setTimeout(() => {

@@ -32,13 +32,13 @@
         <button 
           @click="checkAdbStatus(true)"
           :disabled="isCheckingAdb"
-          class="min-h-[56px] px-5 rounded-2xl border border-car-border bg-car-card text-car-text hover:border-car-border-light font-black text-[14.5px] shadow-sm transition-all flex items-center justify-center cursor-pointer disabled:opacity-50"
+ class="min-h-[56px] px-5 rounded-2xl border border-car-border bg-car-card text-car-text hover:border-car-border-light font-black text-[14.5px] shadow-sm flex items-center justify-center cursor-pointer disabled:opacity-50"
         >
           <span>{{ isCheckingAdb ? '连接中...' : '重新检测 ADB' }}</span>
         </button>
         <button 
           @click="openLogModalFromAdb"
-          class="min-h-[56px] px-6 rounded-2xl border-2 border-car-border bg-car-card text-car-text hover:border-car-border-light font-black text-[15.5px] shadow-sm transition-all flex items-center justify-center cursor-pointer"
+ class="min-h-[56px] px-6 rounded-2xl border-2 border-car-border bg-car-card text-car-text hover:border-car-border-light font-black text-[15.5px] shadow-sm flex items-center justify-center cursor-pointer"
         >
           <span>系统日志导出 ➔</span>
         </button>
@@ -68,7 +68,7 @@
             @click="toggleKeyEventCapture"
             :disabled="!adbStatus.ready"
             :class="[
-              'min-h-[50px] px-5 mr-3 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center shrink-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed',
+ 'min-h-[50px] px-5 mr-3 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed',
               isCapturingKeys
                 ? 'bg-rose-500/20 border-rose-500 text-rose-400 animate-pulse'
                 : 'bg-amber-500/15 border-amber-500/50 text-amber-400 hover:border-amber-400'
@@ -117,7 +117,7 @@
           type="text"
           placeholder="请输入 Shell / ADB 指令，如: pm list packages"
           :class="[
-            'flex-1 h-[68px] border-2 border-car-border rounded-2xl px-5 font-mono text-[18px] outline-none focus:border-car-accent transition-all',
+ 'flex-1 h-[68px] border-2 border-car-border rounded-2xl px-5 font-mono text-[18px] outline-none focus:border-car-accent ',
             store.isNight ? 'bg-[var(--term-bg)] text-emerald-400' : 'bg-car-item text-car-text'
           ]"
           @keyup.enter="execCmd"
@@ -130,7 +130,7 @@
             @click="historyPrev"
             title="调出上一条历史指令 (↑)"
             :disabled="cmdHistory.length === 0"
-            class="min-h-[68px] h-[68px] min-w-[120px] px-4 bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl text-car-text font-black text-[15.5px] flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shadow-sm"
+ class="min-h-[68px] h-[68px] min-w-[120px] px-4 bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl text-car-text font-black text-[15.5px] flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 shadow-sm"
           >
             <span class="text-[20px] font-black">↑</span>
             <span class="whitespace-nowrap">上一条</span>
@@ -139,7 +139,7 @@
             @click="historyNext"
             title="调出下一条历史指令 (↓)"
             :disabled="cmdHistory.length === 0 || historyIndex === -1"
-            class="min-h-[68px] h-[68px] min-w-[120px] px-4 bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl text-car-text font-black text-[15.5px] flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shadow-sm"
+ class="min-h-[68px] h-[68px] min-w-[120px] px-4 bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl text-car-text font-black text-[15.5px] flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 shadow-sm"
           >
             <span class="text-[20px] font-black">↓</span>
             <span class="whitespace-nowrap">下一条</span>
@@ -158,7 +158,7 @@
       <pre 
         ref="termContainer"
         :class="[
-          'min-h-[260px] max-h-[380px] overflow-y-auto border-2 border-car-border rounded-2xl p-5 font-mono text-[15px] leading-relaxed select-text whitespace-pre-wrap shadow-inner transition-all',
+ 'min-h-[260px] max-h-[380px] overflow-y-auto border-2 border-car-border rounded-2xl p-5 font-mono text-[15px] leading-relaxed select-text whitespace-pre-wrap shadow-inner ',
           store.isNight ? 'bg-[var(--term-bg)] text-emerald-400' : 'bg-car-item text-emerald-700'
         ]"
       >{{ outputText }}</pre>

@@ -1,5 +1,5 @@
 <template>
-  <div class="h-screen w-screen flex flex-col bg-transparent text-car-text font-sans overflow-hidden select-none transition-colors duration-200">
+  <div class="h-screen w-screen flex flex-col bg-transparent text-car-text font-sans overflow-hidden select-none">
     <!-- 液态玻璃柔光晕背景（纯氛围，不可交互） -->
     <!-- 装饰光斑层已拔除：真机上 900px 级 blur 色块从屏幕底部探入，被用户识别为「下方浮出半截的未知窗口」；
          且老 WebView 不支持 filter:blur 时会退化成硬边色块更吓人。纯装饰零功能，直接移除。 -->
@@ -19,21 +19,25 @@
            （实测首页大卡 98px → 73px，卡片内文字全部贴边）。
            本地新版 Edge 会先按内容撑开再滚动，所以出图「松」，车机「挤」。
            修法见下方 CSS：section > * 一律 flex-shrink:0，按自然高参与滚动。 -->
-      <section ref="mainContent" class="flex-1 h-full overflow-y-auto p-5 flex flex-col">
+      <!-- 【切页卡顿根因·Chromium 66 实测】原来用 v-show 切 display:none，每切一次都要把整页
+           DOM 重新排一遍（实测单次 Layout 43.7ms，车机 CPU 只有桌面 1/8~1/15）。
+           改法：页面绝对定位常驻 + visibility 切换，布局只在首次挂载时算一次，之后切页只做绘制/合成。
+           注意 66 不认识 inset 简写，必须 left/top/width/height 四连写。 -->
+      <section ref="mainContent" class="flex-1 h-full relative overflow-hidden">
         <!-- 1. 行车联动 (集成方向盘按键 + 360联动 + 车速大灯 + 网络外设) -->
-        <LinkView v-if="mountedViews.link" v-show="store.currentNav === 'link' || store.currentNav === 'wheel'" />
+        <LinkView v-if="mountedViews.link" ref="elLink" :class="pageClass(['link', 'wheel'])" />
 
         <!-- 2. 车载声音 (集成换挡/模式播报 + 车门/尾门开闭 + 音源优先级 + 语音包) -->
-        <BodyView v-if="mountedViews.body" v-show="store.currentNav === 'body' || store.currentNav === 'audio'" />
+        <BodyView v-if="mountedViews.body" ref="elBody" :class="pageClass(['body', 'audio'])" />
 
         <!-- 3. 行程油耗 (实时油价日历 + 单次行程油耗 + 智能加油账本) -->
-        <FuelView v-if="mountedViews.fuel" v-show="store.currentNav === 'fuel'" />
+        <FuelView v-if="mountedViews.fuel" ref="elFuel" :class="pageClass(['fuel'])" />
 
         <!-- 4. 应用生态 (专车精选商城 + 原生安装快传) -->
-        <AppEcosystemView v-if="mountedViews.store" v-show="store.currentNav === 'store' || store.currentNav === 'install'" />
+        <AppEcosystemView v-if="mountedViews.store" ref="elStore" :class="pageClass(['store', 'install'])" />
 
         <!-- 5. 系统设置 (悬浮胶囊 + 应用车标 + 主题首屏 + 底层运维) -->
-        <SystemView v-if="mountedViews.system" v-show="store.currentNav === 'floating' || store.currentNav === 'system'" />
+        <SystemView v-if="mountedViews.system" ref="elSystem" :class="pageClass(['floating', 'system'])" />
 
         <!-- 历史视图兼容挂载 (满足 CI Gate 28 刚性冻结契约) -->
         <div class="hidden" aria-hidden="true" v-if="mountedViews.legacy">
@@ -72,22 +76,20 @@
 
     <!-- 极简 Toast 提示 (置顶于所有弹窗与遮罩层之上的最高层级) -->
     <Teleport to="body">
-      <transition name="fade">
         <!-- 胶囊位置：底部居中 bottom-[52px]。实测车机 1760x670 下：
              顶部状态条 0~64px、副导航 Tab 行 64~146px、卡片区最高到 534px，
              534~670px 是纯背景空白（页面原有底留白），胶囊高 44px 正好能整个落进去。
              这样既不压顶部状态信息、也不压 Tab、也不压任何卡片，10 秒长提示全程不挡操作。 -->
         <div 
           v-if="store.toast.show" 
-          class="fixed bottom-[52px] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px] shadow-2xl shadow-black/80 inline-flex items-center max-w-[86vw] select-none pointer-events-none"
-          :style="{ color: TOAST_SKINS[store.toast.kind]?.text, borderColor: TOAST_SKINS[store.toast.kind]?.border }"
+          class="fixed bottom-[52px] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px]  inline-flex items-center max-w-[86vw] select-none pointer-events-none"
+          :style="{ color: TOAST_SKINS[store.toast.kind]?.text, borderColor: TOAST_SKINS[store.toast.kind]?.border, boxShadow: '0 25px 60px -10px var(--glass-modal-shadow, rgba(0,0,0,.70))' }"
         >
           <span class="w-2 h-2 rounded-full shrink-0 mr-2.5" :style="{ background: TOAST_SKINS[store.toast.kind]?.dot, boxShadow: `0 0 6px ${TOAST_SKINS[store.toast.kind]?.dot}` }"></span>
           <!-- 长文案（如 ADB 受限指引）不要再 truncate 成一行省略号，改为最多两行完整显示；
                短提示仍是一行，视觉不变。 -->
           <span class="max-w-full" :class="store.toast.msg && store.toast.msg.length > 24 ? 'leading-snug whitespace-normal' : 'truncate'">{{ store.toast.msg }}</span>
         </div>
-      </transition>
     </Teleport>
   </div>
 </template>
@@ -139,12 +141,43 @@ const mountedViews = reactive({
 });
 
 const mainContent = ref(null);
+const elLink = ref(null), elBody = ref(null), elFuel = ref(null), elStore = ref(null), elSystem = ref(null);
+
+// 视图页常驻布局：nav 命中就可见，没命中只是不可见、不销毁、布局照旧保留。
+// Chromium 66 上 display:none ↔ block 会让整页 Layout 重算（实测 43.7ms/次），
+// 而 visibility 切换只走绘制合成，是车机上唯一能真正"秒开"的切页方式。
+function pageClass(navs) {
+  return navs.indexOf(store.currentNav) >= 0 ? 'car-page car-page-active' : 'car-page';
+}
+
+function viewEl(key) {
+  const r = { link: elLink, body: elBody, fuel: elFuel, store: elStore, system: elSystem }[key];
+  const v = r && r.value;
+  return v ? (v.$el || v) : null;
+}
+
+// 预热 = 挂载 + 真排一次版 + 真画一次。
+// 只挂载不排版等于没预热：visibility:hidden 的元素浏览器不会建布局树、也不会绘制，
+// 车主点过去那一瞬间才第一次算布局和画面，车机上就是一两秒的空白/逐步刷出来。
+async function warmView(key) {
+  if (!mountedViews[key]) mountedViews[key] = true;
+  await nextTick();
+  const el = viewEl(key);
+  if (!el || !el.classList || el.classList.contains('car-page-active')) return;
+  el.classList.add('tb-warm');
+  void el.scrollHeight;
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  void el.scrollHeight;
+  el.classList.remove('tb-warm');
+}
 
 // 切换左侧功能导航时：
 // 1. 智能插队：若车主主动点击了尚未挂载的大功能，立即优先挂载！
 // 2. 右侧主舞台无条件强制自动回顶，彻底消除翻页位置继承
 watch(() => store.currentNav, (nav) => {
   recordActiveNav(nav);
+  // 竞态保护：若某页的预热态还没摘掉就被切过去，必须立刻还原，否则新页会停在 1% 透明度
+  document.querySelectorAll('.car-page.tb-warm').forEach(el => el.classList.remove('tb-warm'));
   const targetKey = normalizeNav(nav);
   // 智能插队：车主主动点的大区必须立即挂载，绝不等预热队列。
   // 注：不能推迟到下一帧再挂载——那会让内容区白一帧，闪一下更难看。
@@ -153,9 +186,11 @@ watch(() => store.currentNav, (nav) => {
     mountedViews[targetKey] = true;
   }
   nextTick(() => {
-    if (mainContent.value) {
-      mainContent.value.scrollTop = 0;
-    }
+    // 滚动容器已下沉到每一页自己身上，回顶只对当前可见页生效
+    const host = mainContent.value;
+    if (!host) return;
+    const active = host.querySelector('.car-page-active');
+    if (active) active.scrollTop = 0;
   });
 });
 
@@ -198,15 +233,14 @@ function scheduleIdlePreload() {
     setTimeout(() => { mountedViews.legacy = true; }, 400);
     return;
   }
-  const step = () => {
+  const step = async () => {
     if (!queue.length) {
       // 全部大区就位后，最后静默挂载历史兼容视图
       setTimeout(() => { mountedViews.legacy = true; }, 320);
       return;
     }
-    // 每次只挂一个，挂完让出一帧，绝不连续占用主线程
     const key = queue.shift();
-    if (!mountedViews[key]) mountedViews[key] = true;
+    await warmView(key);          // 预热一页（挂 + 排版 + 绘制），完成后再排下一页
     preloadTimer = setTimeout(step, 180);
   };
   // 首屏成画后再启动，避免和首屏争抢
@@ -486,7 +520,7 @@ html.light {
 
 /* 换肤瞬间的过渡暂停（由 theme/themes.js 的 applyTheme 加上、下一帧摘掉）。
    只在这一瞬间关闭过渡，平时卡片/按钮的 hover、active 手感完全不受影响。
-   必须用 !important：Tailwind 工具类（transition-all / transition-colors）优先级高于普通选择器。 */
+ 必须用 !important：Tailwind 工具类（ / ）优先级高于普通选择器。 */
 .tb-no-transition,
 .tb-no-transition *,
 .tb-no-transition *::before,
@@ -543,12 +577,12 @@ html.light body {
     linear-gradient(180deg, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 68%);
   /* 阴影强度必须跟随主题：白天用 --glass-shadow（各主题浅色投影 .18），
      夜间才是深黑影。此前硬编码 rgba(0,0,0,.46) 导致白天卡片压出一片脏灰。 */
+  /* 老车机重绘成本主要在大模糊半径与层数：每多一层大半径阴影，
+     切页签时新面板整块重新光栅化都要重算一遍。
+     只留「主投影 + 顶部内高光」两层，立体感不变，绘制量减半。 */
   box-shadow:
     0 14px 40px var(--glass-shadow, rgba(0, 0, 0, .46)),
-    0 3px 8px var(--glass-shadow-soft, rgba(0, 0, 0, .28)),
-    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .18)),
-    inset 0 -1px 0 var(--glass-underline, rgba(255, 255, 255, .04));
-  transition: box-shadow .18s ease, border-color .18s ease;
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .18));
 }
 
 /* 白天：卡片不能比背景更亮。
@@ -568,8 +602,6 @@ html:not(.light) .bg-car-card {
     linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 44%, rgba(255, 255, 255, 0) 72%);
   box-shadow:
     0 14px 40px var(--glass-shadow, rgba(0, 0, 0, .60)),
-    0 4px 12px var(--glass-shadow-soft, rgba(0, 0, 0, .36)),
-    0 1px 3px rgba(0, 0, 0, .45),
     inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .20)),
     inset 0 -14px 28px -16px rgba(0, 0, 0, .55);
 }
@@ -687,14 +719,8 @@ html:not(.light) .bg-car-card::after {
   border-color: var(--border-color) !important;
 }
 
-/* 点亮/点灭的反馈：只用 transition 平滑过渡边框色与投影，不播 keyframes。
-   关键：CSS 动画会在元素挂载时自动播一次 —— 切 Tab 时整页卡片重新挂载，
-   等于一页卡片全部闪一下，这是用户明确否决的光污染。
-   用 transition 则只在值真正变化（用户点击开关）时才有过渡。 */
-.bg-car-card,
-.bg-car-item {
-  transition: box-shadow .30s ease-out, border-color .30s ease-out;
-}
+/* 点亮/点灭的反馈不再挂 transition：切换页面/主题时整页卡片都会参与过渡，
+   老车机上一页卡片同时起过渡就是「整页糊一下」。点击反馈靠即时变色即可。 */
 
 /* 未激活态：中性边框，与按钮轨的实线、卡片轨的左侧竖条都形成明确对比 */
 .border-car-accent {
@@ -753,15 +779,45 @@ html:not(.light) .bg-car-item.border-car-accent {
   background: var(--bg-item, rgba(30, 41, 59, .42)) !important;
 }
 
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
+/* ---------------------------------------------------------------------------
+   视图页常驻布局（切页不再重排整页）
+   .car-page 就是每一大区的根容器：绝对定位叠在同一个舞台上，靠 visibility 切换。
+   display:none 会把整页布局丢掉，切回来要重算（Chromium 66 实测 43.7ms/次）；
+   visibility:hidden 保留布局，切页只发生绘制与合成。
+   注意：66 不认识 inset 简写，必须 left/top/width/height 分开写。
+--------------------------------------------------------------------------- */
+.car-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  /* 布局只在首次挂载算一次：绝对定位常驻 + 可见性切换，切页零重排。
+     严禁改回 display:none —— 实测单次切页 Layout 43.7ms。 */
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 双保险隐藏：visibility 负责布局树意义上的隐藏，opacity 负责合成层意义上的隐藏。
+     车机老内核只给 visibility 时，带 overflow 滚动容器的页面合成层可能不失效，
+     切页瞬间旧页像素残留、与新页文字叠在一起。 */
+  visibility: hidden;
   opacity: 0;
-  transform: translate(-50%, -10px);
+  pointer-events: none;
+  z-index: 1;
+}
+.car-page.tb-warm {
+  visibility: visible !important;
+  opacity: 0.01 !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+}
+.car-page-active {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
 }
 
 /* ---------------------------------------------------------------------------
@@ -774,6 +830,7 @@ html:not(.light) .bg-car-item.border-car-accent {
    同一份产物两处看起来完全是两套版式 —— 这就是效果图与车机实拍差异的主因。
    修法：子视图一律 flex-shrink:0，按自然高参与滚动，永不被压缩。
 --------------------------------------------------------------------------- */
+.car-page > *,
 section > * {
   flex-shrink: 0;
 }

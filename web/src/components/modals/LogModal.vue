@@ -23,13 +23,13 @@
           <div class="flex items-center space-x-2">
             <button
               @click="setAllModules(false)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer transition-all"
+ class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer "
             >
               一键全关
             </button>
             <button
               @click="setAllModules(true)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer transition-all"
+ class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer "
             >
               一键全开
             </button>
@@ -41,7 +41,7 @@
             :key="item.key"
             @click="toggleModule(item.key)"
             :class="[
-              'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black cursor-pointer transition-all',
+ 'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black cursor-pointer ',
               item.enabled
                 ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
                 : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'
@@ -55,7 +55,7 @@
       <!-- 核心日志控制台输出屏 (独立平滑滚动，全量接入当前主题系统，消除生硬底色) -->
       <pre 
         ref="logContainer"
-        class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner transition-colors duration-200"
+ class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner duration-200"
         :class="[
           store.isNight 
             ? 'bg-car-card border-2 border-car-border text-car-text shadow-black/80' 
@@ -66,7 +66,7 @@
       <!-- 全量脱敏日志导出实时进度胶囊 -->
       <div 
         v-if="isExporting || exportFinished" 
-        class="mt-3 p-3.5 bg-car-item border rounded-2xl transition-all shadow-sm"
+ class="mt-3 p-3.5 bg-car-item border rounded-2xl shadow-sm"
         :class="exportFinished ? 'border-emerald-500' : 'border-car-accent'"
       >
         <div class="flex items-center justify-between text-[14px] font-bold mb-2">
@@ -217,7 +217,7 @@
         <!-- 取消/中断上传按钮 -->
         <button
           @click="promptCancelUpload"
-          class="mt-2 px-6 min-h-[50px] h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-red-500/50 text-car-sub hover:text-red-400 font-black text-[14px] cursor-pointer transition-all flex items-center justify-center space-x-2"
+ class="mt-2 px-6 min-h-[50px] h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-red-500/50 text-car-sub hover:text-red-400 font-black text-[14px] cursor-pointer flex items-center justify-center space-x-2"
         >
           <span>中断上传并暂存车机</span>
         </button>
@@ -309,14 +309,14 @@
           <div class="flex items-center justify-between w-full">
             <button 
               @click="cancelUpload"
-              class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer transition-all shadow-sm flex items-center"
+ class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm flex items-center"
             >
               <span>放弃上传 {{ isPausedCountdown ? '(已暂停)' : `(${uploadCountdown}s)` }}</span>
             </button>
 
             <button 
               @click="confirmUpload"
-              class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer transition-all shadow-lg flex items-center space-x-2"
+ class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
             >
               <span>{{ logMeta.isUploaded ? '重新上传该日志' : '立即上传并获取识别码' }}</span>
               <span v-if="!isPausedCountdown && !logMeta.isUploaded" class="px-2 py-0.5 rounded-full text-[13px] font-mono" style="background-color: rgba(255, 255, 255, 0.2);">
@@ -365,7 +365,7 @@
           <button 
             @click="toggleAutoScroll"
             :class="[
-              'min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all shadow-sm flex items-center',
+ 'min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center',
               autoScroll 
                 ? 'bg-car-item border-car-accent text-car-accent' 
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -379,7 +379,7 @@
           <button 
             @click="exportFullLogs"
             :disabled="isExporting"
-            class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] transition-all flex items-center shadow-sm"
+ class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] flex items-center shadow-sm"
             :class="[
               isExporting 
                 ? 'bg-car-item border-car-accent text-car-accent opacity-80 cursor-wait' 
@@ -392,7 +392,7 @@
             v-if="logMeta.path || exportFileName"
             @click="openUploadConfirm"
             :disabled="isExporting"
-            class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] shadow-sm transition-all flex items-center space-x-1.5"
+ class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] shadow-sm flex items-center space-x-1.5"
             :class="isExporting
               ? 'bg-car-item border-car-border text-car-sub opacity-60 cursor-not-allowed'
               : (logMeta.isUploaded 
@@ -403,13 +403,13 @@
           </button>
           <button 
             @click="clearLogs"
-            class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15.5px] cursor-pointer shadow-sm transition-all flex items-center"
+ class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center"
           >
             清空
           </button>
           <button 
             @click="toggleWifiState"
-            class="min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all flex items-center shadow-sm"
+ class="min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer flex items-center shadow-sm"
             :class="isWifiOn 
               ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400' 
               : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
@@ -445,6 +445,7 @@ const logInfo = ref({ path: '/sdcard/Download/geely_toolbox.log', size: '0 KB' }
 const logContainer = ref(null);
 const autoScroll = ref(true);
 let pollTimer = null;
+let openDeferTimer = null;
 
 const MODULE_LABELS = {
   '车身联动': '车身联动',
@@ -532,16 +533,28 @@ function fetchLogs(isManual = false) {
 
 function startPolling() {
   stopPolling();
-  loadModuleSwitches();
-  checkWifiState();
-  checkExistingLog();
-  fetchLogs();
+  // 车机铁律：bridge.call 是同步的 @JavascriptInterface，JS 线程会被它整段阻塞。
+  // 打开瞬间同步连读（模块开关 + WiFi + 诊断包元数据 + 300 行日志）会让弹窗卡半秒才出来，
+  // 实测 1.0.17 出现 426ms / 首帧 513ms。所以这里先让画面出来，重活延后一拍，
+  // 做法与二维码、应用选择三个弹窗的延后扫描一致。轮询间隔不变（3 秒）。
+  openDeferTimer = setTimeout(() => {
+    openDeferTimer = null;
+    loadModuleSwitches();
+    checkWifiState();
+    checkExistingLog();
+    fetchLogs();
+  }, 80);
   pollTimer = setInterval(() => {
     fetchLogs();
-  }, 1500);
+  }, 3000); // 车机铁律：日志读取要走 JSBridge 同步读文件，1.5 秒一次在弱机上会持续抢主线程；
+            // 3 秒一次体感无差（日志本来就是刷屏慢投递），主线程压力直接减半。
 }
 
 function stopPolling() {
+  if (openDeferTimer) {
+    clearTimeout(openDeferTimer);
+    openDeferTimer = null;
+  }
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
@@ -852,7 +865,7 @@ function toggleWifiState() {
 
 watch(() => store.modals.log, (show) => {
   if (show) {
-    checkWifiState();
+    // WiFi 状态已在 startPolling 的延后批次里读，这里不再单独读一遍（原来一次打开读两遍）
     startPolling();
   } else {
     stopPolling();

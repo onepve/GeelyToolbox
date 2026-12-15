@@ -15,14 +15,14 @@
         <button 
           type="button"
           @click="$emit('delete-record')"
-          class="min-h-[50px] px-4 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14px] hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap shadow-sm"
+ class="min-h-[50px] px-4 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14px] hover:bg-rose-500/20 active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
         >
           删除记录
         </button>
         <button 
           type="button"
           @click="$emit('save-edit')"
-          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap"
+ class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 cursor-pointer shadow-md whitespace-nowrap"
         >
           保存修改
         </button>
@@ -42,7 +42,7 @@
               type="button"
               @click="activeModalTab = tab.id"
               :class="[
-                'min-h-[50px] px-4 py-1.5 rounded-xl border-2 flex items-center space-x-2 text-left cursor-pointer transition-all shadow-sm select-none',
+ 'min-h-[50px] px-4 py-1.5 rounded-xl border-2 flex items-center space-x-2 text-left cursor-pointer shadow-sm select-none',
                 activeModalTab === tab.id
                   ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                   : 'border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-border-light'
@@ -82,7 +82,7 @@
               <div
                 @click="activeField = 'total_amount'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'total_amount'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -101,7 +101,7 @@
               <div
                 @click="activeField = 'coupon'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'coupon'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -120,7 +120,7 @@
               <div
                 @click="activeField = 'actual_paid'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'actual_paid'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -142,7 +142,7 @@
               <div
                 @click="activeField = 'discount'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'discount'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -161,7 +161,7 @@
               <div
                 @click="activeField = 'liters'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'liters'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -180,7 +180,7 @@
               <div
                 @click="activeField = 'price'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'price'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -200,7 +200,7 @@
             <div
               @click="activeField = 'odo'"
               :class="[
-                'min-h-[58px] px-3.5 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm select-none',
+ 'min-h-[58px] px-3.5 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm select-none',
                 activeField === 'odo'
                   ? 'bg-car-accent-light border-2 border-transparent'
                   : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -217,7 +217,7 @@
                 <button
                   type="button"
                   @click.stop="$emit('refresh-odo')"
-                  class="min-h-[50px] px-3 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent active:scale-95 transition-all text-[12px] font-bold cursor-pointer"
+ class="min-h-[50px] px-3 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent active:scale-95 text-[12px] font-bold cursor-pointer"
                   title="重新抓取实车仪表总里程"
                 >
                   ⟳ 刷新实车
@@ -225,7 +225,7 @@
                 <button
                   type="button"
                   @click.stop="applyCurrentOdo(editingRecord)"
-                  class="min-h-[50px] px-3.5 rounded-lg border-2 border-car-accent bg-car-accent-bg text-car-accent text-[12.5px] font-black hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+ class="min-h-[50px] px-3.5 rounded-lg border-2 border-car-accent bg-car-accent-bg text-car-accent text-[12.5px] font-black hover:opacity-90 active:scale-95 cursor-pointer shadow-sm"
                 >
                   带入实车最新里程{{ currentOdo > 0 ? ' (' + Math.round(currentOdo) + 'km)' : '' }}
                 </button>
@@ -244,7 +244,7 @@
                   :key="amt"
                   type="button"
                   @click="onQuickAmountSelect(editingRecord, amt, 'edit')"
-                  class="min-h-[50px] rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent font-mono text-[15px] font-black cursor-pointer transition-all flex items-center justify-center shadow-sm select-none"
+ class="min-h-[50px] rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent font-mono text-[15px] font-black cursor-pointer flex items-center justify-center shadow-sm select-none"
                 >
                   ¥{{ amt }}
                 </button>
@@ -264,7 +264,7 @@
                   type="button"
                   @click="onQuickDiscountSelect(editingRecord, d.val, 'edit')"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 font-mono text-[12px] font-bold cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-lg border-2 font-mono text-[12px] font-bold cursor-pointer flex items-center justify-center shadow-sm select-none',
                     isQuickDiscountActive(editingRecord, d.val)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -276,7 +276,7 @@
                   type="button"
                   @click="onSelectCustomDiscount(editingRecord, 'edit')"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 text-[12px] cursor-pointer transition-all flex flex-col items-center justify-center shadow-sm select-none px-1',
+ 'min-h-[50px] rounded-lg border-2 text-[12px] cursor-pointer flex flex-col items-center justify-center shadow-sm select-none px-1',
                     isCustomDiscountActive(editingRecord)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : (activeField === 'discount'
@@ -306,14 +306,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(editingRecord, k, 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onBackspace(editingRecord, 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[15px] flex items-center justify-center cursor-pointer hover:bg-rose-500/20 active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[15px] flex items-center justify-center cursor-pointer hover:bg-rose-500/20 active:scale-95 shadow-sm"
               >
                 ⌫ 退格
               </button>
@@ -323,14 +323,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(editingRecord, k, 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onClearCurrent(editingRecord, 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95 shadow-sm"
               >
                 清空
               </button>
@@ -340,14 +340,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(editingRecord, k, 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onNextField" 
-                class="min-h-[54px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95 shadow-sm"
               >
                 下项 ➔
               </button>
@@ -355,28 +355,28 @@
               <button 
                 type="button" 
                 @click="onInputKey(editingRecord, '.', 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 .
               </button>
               <button 
                 type="button" 
                 @click="onInputKey(editingRecord, '0', 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 0
               </button>
               <button 
                 type="button" 
                 @click="onInputKey(editingRecord, '00', 'edit')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 00
               </button>
               <button 
                 type="button" 
                 @click="activeModalTab = 'fuel'" 
-                class="min-h-[54px] rounded-xl bg-car-accent-light border-2 border-transparent text-car-accent text-[15px] font-black flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-md hover:opacity-90"
+ class="min-h-[54px] rounded-xl bg-car-accent-light border-2 border-transparent text-car-accent text-[15px] font-black flex items-center justify-center cursor-pointer active:scale-95 shadow-md hover:opacity-90"
               >
                 油品 ➔
               </button>
@@ -388,7 +388,7 @@
               <button 
                 type="button" 
                 @click="$emit('save-edit')" 
-                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+ class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 cursor-pointer shadow-sm"
               >
                 直接保存
               </button>
@@ -410,7 +410,7 @@
                   type="button"
                   @click="onSelectFuelType(editingRecord, f, 'edit')"
                   :class="[
-                    'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer flex items-center justify-center shadow-sm select-none',
                     editingRecord.fuel_type === f
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -428,7 +428,7 @@
                 <div
                   @click="editingRecord.is_full = true"
                   :class="[
-                    'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-between shadow-sm select-none',
+ 'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer flex items-center justify-between shadow-sm select-none',
                     editingRecord.is_full
                       ? 'bg-car-accent-light border-2 border-transparent'
                       : 'border-car-border bg-car-item hover:border-car-border-light'
@@ -446,7 +446,7 @@
                 <div
                   @click="editingRecord.is_full = false"
                   :class="[
-                    'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-between shadow-sm select-none',
+ 'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer flex items-center justify-between shadow-sm select-none',
                     !editingRecord.is_full
                       ? 'bg-car-accent-light border-2 border-transparent'
                       : 'border-car-border bg-car-item hover:border-car-border-light'
@@ -476,7 +476,7 @@
                   type="button"
                   @click="editingRecord.gas_station = st"
                   :class="[
-                    'min-h-[50px] rounded-xl border-2 font-bold text-[13.5px] cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-xl border-2 font-bold text-[13.5px] cursor-pointer flex items-center justify-center shadow-sm select-none',
                     editingRecord.gas_station === st
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -508,7 +508,7 @@
                     type="button"
                     @click="onSelectProvince(editingRecord, prov, 'edit')"
                     :class="[
-                      'w-full min-h-[50px] rounded-xl border-2 text-[13px] font-black cursor-pointer transition-all flex items-center justify-center select-none shadow-sm',
+ 'w-full min-h-[50px] rounded-xl border-2 text-[13px] font-black cursor-pointer flex items-center justify-center select-none shadow-sm',
                       editingRecord.province === prov
                         ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                         : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -561,7 +561,7 @@
                   type="button"
                   @click="toggleNoteTag(editingRecord, tag)"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 text-[12.5px] font-bold cursor-pointer transition-all flex items-center justify-center select-none shadow-sm',
+ 'min-h-[50px] rounded-lg border-2 text-[12.5px] font-bold cursor-pointer flex items-center justify-center select-none shadow-sm',
                     isTagSelected(editingRecord, tag)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-card text-car-text hover:border-car-accent hover:text-car-accent'
@@ -611,14 +611,14 @@
         <button 
           type="button"
           @click="$emit('close-add')"
-          class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub font-black text-[14px] hover:text-car-text active:scale-95 transition-all cursor-pointer whitespace-nowrap shadow-sm"
+ class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub font-black text-[14px] hover:text-car-text active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
         >
           取消
         </button>
         <button 
           type="button"
           @click="$emit('save-new')"
-          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap"
+ class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 cursor-pointer shadow-md whitespace-nowrap"
         >
           确认保存入账
         </button>
@@ -638,7 +638,7 @@
               type="button"
               @click="activeModalTab = tab.id"
               :class="[
-                'min-h-[50px] px-4 py-1.5 rounded-xl border-2 flex items-center space-x-2 text-left cursor-pointer transition-all shadow-sm select-none',
+ 'min-h-[50px] px-4 py-1.5 rounded-xl border-2 flex items-center space-x-2 text-left cursor-pointer shadow-sm select-none',
                 activeModalTab === tab.id
                   ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                   : 'border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-border-light'
@@ -677,7 +677,7 @@
               <div
                 @click="activeField = 'total_amount'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'total_amount'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -695,7 +695,7 @@
               <div
                 @click="activeField = 'coupon'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'coupon'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -713,7 +713,7 @@
               <div
                 @click="activeField = 'actual_paid'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'actual_paid'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -734,7 +734,7 @@
               <div
                 @click="activeField = 'discount'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'discount'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -752,7 +752,7 @@
               <div
                 @click="activeField = 'liters'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'liters'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -770,7 +770,7 @@
               <div
                 @click="activeField = 'price'"
                 :class="[
-                  'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm',
+ 'min-h-[56px] px-3 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm',
                   activeField === 'price'
                     ? 'bg-car-accent-light border-2 border-transparent'
                     : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -790,7 +790,7 @@
             <div
               @click="activeField = 'odo'"
               :class="[
-                'min-h-[52px] px-3.5 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all shadow-sm select-none',
+ 'min-h-[52px] px-3.5 py-1.5 rounded-xl border-2 flex items-center justify-between cursor-pointer shadow-sm select-none',
                 activeField === 'odo'
                   ? 'bg-car-accent-light border-2 border-transparent'
                   : 'border-car-border bg-car-card hover:border-car-border-light'
@@ -807,7 +807,7 @@
                 <button
                   type="button"
                   @click.stop="$emit('refresh-odo')"
-                  class="min-h-[50px] px-3 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent active:scale-95 transition-all text-[12px] font-bold cursor-pointer"
+ class="min-h-[50px] px-3 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent active:scale-95 text-[12px] font-bold cursor-pointer"
                   title="重新抓取实车仪表总里程"
                 >
                   ⟳ 刷新实车
@@ -815,7 +815,7 @@
                 <button
                   type="button"
                   @click.stop="applyCurrentOdo(newRecord)"
-                  class="min-h-[50px] px-3.5 rounded-lg border-2 border-car-accent bg-car-accent-bg text-car-accent text-[12.5px] font-black hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+ class="min-h-[50px] px-3.5 rounded-lg border-2 border-car-accent bg-car-accent-bg text-car-accent text-[12.5px] font-black hover:opacity-90 active:scale-95 cursor-pointer shadow-sm"
                 >
                   带入实车最新里程{{ currentOdo > 0 ? ' (' + Math.round(currentOdo) + 'km)' : '' }}
                 </button>
@@ -834,7 +834,7 @@
                   :key="amt"
                   type="button"
                   @click="onQuickAmountSelect(newRecord, amt, 'new')"
-                  class="min-h-[50px] rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent font-mono text-[15px] font-black cursor-pointer transition-all flex items-center justify-center shadow-sm select-none"
+ class="min-h-[50px] rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent font-mono text-[15px] font-black cursor-pointer flex items-center justify-center shadow-sm select-none"
                 >
                   ¥{{ amt }}
                 </button>
@@ -854,7 +854,7 @@
                   type="button"
                   @click="onQuickDiscountSelect(newRecord, d.val, 'new')"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 font-mono text-[12px] font-bold cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-lg border-2 font-mono text-[12px] font-bold cursor-pointer flex items-center justify-center shadow-sm select-none',
                     isQuickDiscountActive(newRecord, d.val)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -866,7 +866,7 @@
                   type="button"
                   @click="onSelectCustomDiscount(newRecord, 'new')"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 text-[12px] cursor-pointer transition-all flex flex-col items-center justify-center shadow-sm select-none px-1',
+ 'min-h-[50px] rounded-lg border-2 text-[12px] cursor-pointer flex flex-col items-center justify-center shadow-sm select-none px-1',
                     isCustomDiscountActive(newRecord)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : (activeField === 'discount'
@@ -895,14 +895,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(newRecord, k, 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onBackspace(newRecord, 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[15px] flex items-center justify-center cursor-pointer hover:bg-rose-500/20 active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[15px] flex items-center justify-center cursor-pointer hover:bg-rose-500/20 active:scale-95 shadow-sm"
               >
                 ⌫ 退格
               </button>
@@ -912,14 +912,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(newRecord, k, 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onClearCurrent(newRecord, 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95 shadow-sm"
               >
                 清空
               </button>
@@ -929,14 +929,14 @@
                 :key="k" 
                 type="button" 
                 @click="onInputKey(newRecord, k, 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 {{ k }}
               </button>
               <button 
                 type="button" 
                 @click="onNextField" 
-                class="min-h-[54px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="min-h-[54px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95 shadow-sm"
               >
                 下项 ➔
               </button>
@@ -944,28 +944,28 @@
               <button 
                 type="button" 
                 @click="onInputKey(newRecord, '.', 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 .
               </button>
               <button 
                 type="button" 
                 @click="onInputKey(newRecord, '0', 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 0
               </button>
               <button 
                 type="button" 
                 @click="onInputKey(newRecord, '00', 'new')" 
-                class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm active:scale-95"
+ class="min-h-[54px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
               >
                 00
               </button>
               <button 
                 type="button" 
                 @click="activeModalTab = 'fuel'" 
-                class="min-h-[54px] rounded-xl bg-car-accent-light border-2 border-transparent text-car-accent text-[15px] font-black flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-md hover:opacity-90"
+ class="min-h-[54px] rounded-xl bg-car-accent-light border-2 border-transparent text-car-accent text-[15px] font-black flex items-center justify-center cursor-pointer active:scale-95 shadow-md hover:opacity-90"
               >
                 油品 ➔
               </button>
@@ -977,7 +977,7 @@
               <button 
                 type="button" 
                 @click="$emit('save-new')" 
-                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+ class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 cursor-pointer shadow-sm"
               >
                 直接入账
               </button>
@@ -998,7 +998,7 @@
                   type="button"
                   @click="onSelectFuelType(newRecord, f, 'new')"
                   :class="[
-                    'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer flex items-center justify-center shadow-sm select-none',
                     newRecord.fuel_type === f
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -1016,7 +1016,7 @@
                 <div
                   @click="newRecord.is_full = true"
                   :class="[
-                    'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-between shadow-sm select-none',
+ 'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer flex items-center justify-between shadow-sm select-none',
                     newRecord.is_full
                       ? 'bg-car-accent-light border-2 border-transparent'
                       : 'border-car-border bg-car-item hover:border-car-border-light'
@@ -1034,7 +1034,7 @@
                 <div
                   @click="newRecord.is_full = false"
                   :class="[
-                    'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-between shadow-sm select-none',
+ 'min-h-[54px] p-2.5 rounded-xl border-2 cursor-pointer flex items-center justify-between shadow-sm select-none',
                     !newRecord.is_full
                       ? 'bg-car-accent-light border-2 border-transparent'
                       : 'border-car-border bg-car-item hover:border-car-border-light'
@@ -1064,7 +1064,7 @@
                   type="button"
                   @click="newRecord.gas_station = st"
                   :class="[
-                    'min-h-[50px] rounded-xl border-2 font-bold text-[13.5px] cursor-pointer transition-all flex items-center justify-center shadow-sm select-none',
+ 'min-h-[50px] rounded-xl border-2 font-bold text-[13.5px] cursor-pointer flex items-center justify-center shadow-sm select-none',
                     newRecord.gas_station === st
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -1096,7 +1096,7 @@
                     type="button"
                     @click="onSelectProvince(newRecord, prov, 'new')"
                     :class="[
-                      'w-full min-h-[50px] rounded-xl border-2 text-[13px] font-black cursor-pointer transition-all flex items-center justify-center select-none shadow-sm',
+ 'w-full min-h-[50px] rounded-xl border-2 text-[13px] font-black cursor-pointer flex items-center justify-center select-none shadow-sm',
                       newRecord.province === prov
                         ? 'bg-car-accent-light border-2 border-transparent text-car-accent'
                         : 'border-car-border bg-car-item text-car-text hover:border-car-accent hover:text-car-accent'
@@ -1149,7 +1149,7 @@
                   type="button"
                   @click="toggleNoteTag(newRecord, tag)"
                   :class="[
-                    'min-h-[50px] rounded-lg border-2 text-[12.5px] font-bold cursor-pointer transition-all flex items-center justify-center select-none shadow-sm',
+ 'min-h-[50px] rounded-lg border-2 text-[12.5px] font-bold cursor-pointer flex items-center justify-center select-none shadow-sm',
                     isTagSelected(newRecord, tag)
                       ? 'bg-car-accent-light border-2 border-transparent text-car-accent font-black'
                       : 'border-car-border bg-car-card text-car-text hover:border-car-accent hover:text-car-accent'

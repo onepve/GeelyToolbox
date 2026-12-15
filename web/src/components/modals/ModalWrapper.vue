@@ -1,6 +1,5 @@
 <template>
   <Teleport to="body">
-    <transition name="modal-backdrop-fade">
     <div 
       v-if="show" 
       :class="['fixed top-0 left-0 w-screen h-screen flex items-center justify-center p-6 select-none', zIndexClass || 'z-50']"
@@ -26,7 +25,7 @@
             <button 
               v-if="showCloseButton !== false"
               @click="close"
-              class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[18px] cursor-pointer hover:border-car-border-light transition-colors shadow-sm"
+ class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[18px] cursor-pointer hover:border-car-border-light shadow-sm"
             >
               关闭
             </button>
@@ -46,12 +45,13 @@
         </div>
       </div>
     </div>
-    </transition>
   </Teleport>
 </template>
 
 <script setup>
+import { watch } from 'vue';
 import { playTouchFeedback } from '../../utils/sound';
+import { markModalShown } from '../../utils/uiTiming';
 
 const props = defineProps({
   show: Boolean,
@@ -81,6 +81,12 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
+// 【点击打点】弹窗一置为显示就量「点击→出现→首帧→稳定」耗时并写进助手日志。
+// 纯观测：不改渲染、不加延迟，用来定位车主反馈的「点完要等一下才弹出」。
+watch(() => props.show, (v) => {
+  if (v) markModalShown(props.title || '弹窗');
+});
+
 function close() {
   playTouchFeedback();
   emit('close');
@@ -102,48 +108,15 @@ function handleBackdropClick() {
   background: var(--bg-modal, rgba(20, 27, 43, 0.96));
 }
 
-/* 动静分离铁律：
-   1. 100vw × 100vh 全屏遮罩仅做 opacity 纯透明度渐变，严禁施加 scale 缩放，
-      杜绝 1920×720 全屏像素逐帧重采样与 Mali GPU 算力打满；
-   2. 弹窗卡片本体容器单独微缩放，硬件合成层极速推进，手感瞬时跟手。 */
-.modal-backdrop-fade-enter-active,
-.modal-backdrop-fade-leave-active {
-  transition: opacity 0.2s cubic-bezier(0.22, 0.61, 0.36, 1);
-  will-change: opacity;
-}
+/* 【2026-12-09 车主决定：弹窗过渡动画全部去掉】
+   病根：全屏遮罩 1920×720 做 0.2 秒透明度渐变，每一帧都要整屏重新混合一次，
+   车机 GPU 吃不住就掉帧。车主实测反馈「弹窗出现和消失的时候卡」，且所有
+   弹窗都一样卡 —— 因为这层动画是现有 20 个弹窗共用的。
 
-.modal-backdrop-fade-enter-from,
-.modal-backdrop-fade-leave-to {
-  opacity: 0;
-}
+   视频逐帧实测：弹窗开合都只用 1~2 帧就完成，中间没有任何过渡帧，说明车机
+   把 0.2 秒动画压成了硬切，却仍然付出掉帧代价。动画没能顺滑播完，反而成了
+   卡顿来源。
 
-.modal-backdrop-fade-enter-active .modal-card-anim {
-  animation: modalCardIn 0.2s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
-}
-
-.modal-backdrop-fade-leave-active .modal-card-anim {
-  animation: modalCardOut 0.16s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
-}
-
-@keyframes modalCardIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateZ(0);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateZ(0);
-  }
-}
-
-@keyframes modalCardOut {
-  from {
-    opacity: 1;
-    transform: scale(1) translateZ(0);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.97) translateZ(0);
-  }
-}
+   改法：遮罩渐变与卡片缩放动画一并删除，弹窗直接出现、直接消失。
+   不再有整屏逐帧混合，也不再有弹窗本体的缩放重算。 */
 </style>

@@ -20,7 +20,7 @@
         <template #action>
           <button
             @click="resetAllCapsules"
-            class="h-[50px] px-5 rounded-2xl bg-car-item border border-car-border text-car-text hover:border-car-accent hover:text-car-accent transition-all text-[14px] font-bold cursor-pointer flex items-center space-x-2 shadow-sm"
+ class="h-[50px] px-5 rounded-2xl bg-car-item border border-car-border text-car-text hover:border-car-accent hover:text-car-accent text-[14px] font-bold cursor-pointer flex items-center space-x-2 shadow-sm"
           >
             <span>恢复全部默认显示</span>
           </button>
@@ -31,7 +31,7 @@
           <div
             @click="toggleCapsuleVisibility('battery')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.battery !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -56,7 +56,7 @@
           <div
             @click="toggleCapsuleVisibility('oilPrice')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.oilPrice !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -81,7 +81,7 @@
           <div
             @click="toggleCapsuleVisibility('secretCode')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.secretCode !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -106,7 +106,7 @@
           <div
             @click="toggleCapsuleVisibility('store')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.store !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -131,7 +131,7 @@
           <div
             @click="toggleCapsuleVisibility('whitelist')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.whitelist !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -156,7 +156,7 @@
           <div
             @click="toggleCapsuleVisibility('ip')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.ip !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -180,7 +180,7 @@
       </FeatureCard>
     </div>
 
-    <!-- Tab 2: 桌面车标与启动项 (车标定制 + 启动首屏默认视图) -->
+    <!-- Tab: 车标·启动项与关于 (车标定制 + 启动首屏默认视图 + 版本与关于) -->
     <div v-if="activeTab === 'icon'" class="flex flex-col space-y-4 pb-28">
     <!-- 车型配置 (覆盖全系及非官方预置车型，由车主自主选择实车配置) -->
     <FeatureCard 
@@ -195,7 +195,7 @@
             :key="item.name"
             @click="onSelectTrim(item.name)"
             :class="[
-              'p-3 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-center shadow-sm min-h-[54px]',
+ 'p-3 rounded-2xl border-2 cursor-pointer flex items-center justify-center shadow-sm min-h-[54px]',
               (store.deviceInfo.custom_vehicle_trim === item.name || (!store.deviceInfo.custom_vehicle_trim && store.deviceInfo.trim_name === item.name))
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md text-car-accent font-black'
                 : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'
@@ -219,7 +219,7 @@
             <button
               @click="onSelectAppIconStyle('auto')"
               :class="[
-                'p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
+ 'p-3.5 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
                 (store.deviceInfo.app_icon_style === 'auto' || !store.deviceInfo.app_icon_style)
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                   : 'bg-car-card border-car-border hover:border-car-border-light'
@@ -240,7 +240,7 @@
             <button
               @click="onSelectAppIconStyle('default')"
               :class="[
-                'p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
+ 'p-3.5 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
                 store.deviceInfo.app_icon_style === 'default'
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                   : 'bg-car-card border-car-border hover:border-car-border-light'
@@ -259,7 +259,7 @@
             <button
               @click="onSelectAppIconStyle('cool')"
               :class="[
-                'p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
+ 'p-3.5 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-between space-y-2.5 shadow-sm min-h-[140px]',
                 store.deviceInfo.app_icon_style === 'cool'
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                   : 'bg-car-card border-car-border hover:border-car-border-light'
@@ -295,7 +295,7 @@
               <button
                 @click="onSelectStartupNav(item.id)"
                 :class="[
-                  'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer transition-all flex flex-col items-center justify-center space-y-1 shadow-sm',
+ 'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-center space-y-1 shadow-sm',
                   store.settings.startup_nav === item.id
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md font-black'
                     : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'
@@ -311,6 +311,44 @@
               </button>
             </div>
           </div>
+        </div>
+      </FeatureCard>
+      <!-- 版本与关于（原「关于与更新」分页的两张卡片合并而来：入口重复，合并后只留一个关于入口） -->
+      <FeatureCard
+        title="版本与关于"
+        :desc="`当前版本 v${appVersion}。助手由 OnePve 独立开发维护，自动检测更新的开关在「关于」里。`"
+      >
+        <!-- 车型适配说明：必须让车主明确知道本软件的开发基准车型，
+             其他车型不是「装上就能用」，需抓日志适配或用 AI 自行适配 -->
+        <div class="w-full rounded-2xl border-2 border-car-border bg-car-card px-5 py-4 mb-3 flex items-start">
+          <div class="flex flex-col space-y-1.5 min-w-0">
+            <span class="text-[15.5px] font-black text-car-text leading-snug">
+              开发车型：吉利缤越 COOL (2022款)
+            </span>
+            <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本助手是在【缤越 COOL 2022款】上开发和实测的，该车型功能可正常使用。
+其他吉利车型（帝豪、博越等）基础功能通用，但车型专属联动需先适配：
+请点击下方【抓取车机日志】把日志发给作者，由作者协助适配；也可自行借助 AI 工具，依据日志完成适配。</span>
+          </div>
+        </div>
+        <div class="w-full flex flex-wrap items-center -m-1.5">
+          <button
+            @click="doCheckUpdate"
+            class="m-1.5 min-h-[54px] px-6 bg-car-item border-2 border-car-accent rounded-xl text-car-text font-black text-[16.5px] cursor-pointer hover:border-car-accent shadow-md"
+          >
+            检查版本更新
+          </button>
+          <button
+            @click="doOpenAbout"
+            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
+          >
+            关于助手与赞赏 ➔
+          </button>
+          <button
+            @click="doOpenLog"
+            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
+          >
+            抓取车机日志
+          </button>
         </div>
       </FeatureCard>
     </div>
@@ -334,12 +372,12 @@
       <!-- 1. 运行与守护日志 (整卡触控大卡片，min-h-[220px]) -->
       <div 
         @click="openLogModal"
-        class="rounded-3xl border-2 border-car-border p-6 shadow-2xl transition-all bg-car-card hover:border-car-border-light active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[220px] group"
+ class="rounded-3xl border-2 border-car-border p-6 shadow-2xl bg-car-card hover:border-car-border-light active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[220px] group"
       >
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">运行与守护日志</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行与守护日志</span>
               <HelpDot @click="openModal('confirm', {
                 title: '【功能指南】运行与守护日志',
                 desc: '1. 运行记录：\n自动记录车门、挡位、方向盘按键等状态，遇到功能异常时可一键导出给作者排查。\n\n2. 隐私安全保护：\n日志导出时会自动抹除车牌、手机号、行车轨迹等敏感信息，充分保护车主隐私。\n\n3. 不占存储：\n平时仅保存在临时运行内存中，不占车机存储空间，重启后自动释放。',
@@ -373,7 +411,7 @@
       <div
         @click="toggleAdbMasterSwitch"
         :class="[
-          'rounded-3xl border-2 p-6 shadow-2xl transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[220px] group',
+ 'rounded-3xl border-2 p-6 shadow-2xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[220px] group',
           store.deviceInfo.adb_master_switch !== false
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -382,7 +420,7 @@
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">车机 ADB 终端</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">车机 ADB 终端</span>
               <HelpDot @click="showAdbHelp" title="查看 ADB 总开关与失效功能说明" />
             </div>
             <div class="flex items-center space-x-2">
@@ -401,7 +439,7 @@
           <span class="text-[13px] text-car-sub font-bold">
             点卡片切换总开关
           </span>
-          <button class="h-[52px] px-5 rounded-xl border-2 font-black text-[14px] transition-all shadow-sm flex items-center justify-center whitespace-nowrap select-none"
+ <button class="h-[52px] px-5 rounded-xl border-2 font-black text-[14px] shadow-sm flex items-center justify-center whitespace-nowrap select-none"
             @click.stop="openDeepTools"
             :disabled="(store.deviceInfo.adb_master_switch === false || adbWarmupCountdown > 0)"
             :class="[
@@ -423,12 +461,12 @@
       <!-- 3. 整车硬件冷重启控制台 (整卡触控大卡片，min-h-[220px]) -->
       <div 
         @click="confirmHardReboot"
-        class="rounded-3xl border-2 border-car-border p-6 shadow-2xl transition-all bg-car-card hover:border-rose-500/80 active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[220px] group"
+ class="rounded-3xl border-2 border-car-border p-6 shadow-2xl bg-car-card hover:border-rose-500/80 active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[220px] group"
       >
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-rose-500 transition-colors">整车重新启动</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-rose-500 ">整车重新启动</span>
               <HelpDot @click="openModal('confirm', {
                 title: '【功能指南】整车重新启动',
                 desc: '1. 彻底重启车机：\n像重新打火一样彻底重启中控屏幕和车机系统，解决系统卡顿或刚改的配置没生效的问题。\n\n2. 安全提醒：\n行车过程中严禁操作！请在车辆安全停稳、挂入 P 挡后再点击重启。\n\n3. 重启耗时：\n整个过程大约 25~35 秒，期间屏幕暂时黑屏属于正常现象，请耐心等待重新点亮。',
@@ -461,7 +499,7 @@
       <div
         @click="toggleAutostart"
         :class="[
-          'rounded-3xl border-2 p-6 shadow-2xl transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[220px] group',
+ 'rounded-3xl border-2 p-6 shadow-2xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[220px] group',
           store.deviceInfo.autostart
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -470,7 +508,7 @@
         <div class="flex flex-col space-y-3">
           <div class="flex items-center justify-between pb-3 border-b border-car-border">
             <div class="flex items-center space-x-2.5">
-              <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">开机自启静默守护</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">开机自启静默守护</span>
               <HelpDot @click="openModal('confirm', {
                 title: '【功能指南】工具箱开机自启动与后台守护',
                 desc: '1. 开机后台自启：\n车辆打火通电后，工具箱自动在后台安静启动，让各项自动化联动功能上车就能直接用。\n\n2. 关闭说明：\n关闭后车辆通电将不再自启工具箱，完全不占用后台资源；仅在您桌面主动打开时运行。\n\n3. 推荐常开：\n默认保持常开，确保上车后一切功能运转顺畅。',
@@ -502,60 +540,6 @@
       </div>
     </div>
 
-    <!-- Tab: 关于与更新（原「关于助手」弹窗的常驻入口，兑现更新弹窗里「设置 ➔ 关于」的承诺） -->
-    <div v-if="activeTab === 'about'" class="flex flex-col space-y-4">
-      <FeatureCard
-        title="版本与更新"
-        :desc="`当前版本 v${appVersion}。可在此手动检查最新版本，自动检测开关在「关于」内。`"
-      >
-        <div class="w-full flex flex-wrap items-center -m-1.5">
-          <button
-            @click="doCheckUpdate"
-            class="m-1.5 min-h-[54px] px-6 bg-car-item border-2 border-car-accent rounded-xl text-car-text font-black text-[16.5px] cursor-pointer hover:border-car-accent shadow-md"
-          >
-            检查版本更新
-          </button>
-          <button
-            @click="doOpenAbout"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            完整关于信息 ➔
-          </button>
-        </div>
-      </FeatureCard>
-
-      <FeatureCard
-        title="致谢与反馈"
-        desc="助手由 OnePve 独立开发维护。遇到问题可一键抓取车机日志协助适配。"
-      >
-        <!-- 车型适配说明：必须让车主明确知道本软件的开发基准车型，
-             其他车型不是「装上就能用」，需抓日志适配或用 AI 自行适配 -->
-        <div class="w-full rounded-2xl border-2 border-car-border bg-car-card px-5 py-4 mb-3 flex items-start">
-          <div class="flex flex-col space-y-1.5 min-w-0">
-            <span class="text-[15.5px] font-black text-car-text leading-snug">
-              开发车型：吉利缤越 COOL (2022款)
-            </span>
-            <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本助手是在【缤越 COOL 2022款】上开发和实测的，该车型功能可正常使用。
-其他吉利车型（帝豪、博越等）基础功能通用，但车型专属联动需先适配：
-请点击下方【抓取车机日志】把日志发给作者，由作者协助适配；也可自行借助 AI 工具，依据日志完成适配。</span>
-          </div>
-        </div>
-        <div class="w-full flex flex-wrap items-center -m-1.5">
-          <button
-            @click="doOpenAbout"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            赞助作者 ➔
-          </button>
-          <button
-            @click="doOpenLog"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            抓取车机日志
-          </button>
-        </div>
-      </FeatureCard>
-    </div>
   </div>
 </template>
 
@@ -580,8 +564,7 @@ const systemTabs = [
   { id: 'capsules', name: '顶栏状态胶囊', tag: '显隐控制' },
   { id: 'tools', name: '系统维护与工具', tag: '日志/ADB' },
   { id: 'theme', name: '外观主题风格', tag: '双模高质感' },
-  { id: 'icon', name: '车标与启动项', tag: '图标/首屏' },
-  { id: 'about', name: '关于与更新', tag: '版本/致谢' }
+  { id: 'icon', name: '车标·启动项·关于', tag: '图标/版本' }
 ];
 
 function toggleCapsuleVisibility(key) {

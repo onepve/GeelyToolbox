@@ -1791,6 +1791,19 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         @JavascriptInterface
+        public void logUiTiming(String label, String detail) {
+            // 【点击打点】前端量出的「点击→弹窗出现→首帧→画面稳定」耗时。
+            // 走「电源与系统」模块，排查「点完要等一下才弹出」时直接读数字，不用再靠猜。
+            try {
+                String name = label == null ? "弹窗" : label.trim();
+                String body = detail == null ? "" : detail.trim();
+                AppLogger.i("电源与系统", "界面打点【" + name + "】" + body);
+            } catch (Exception e) {
+                Log.w(TAG, "logUiTiming error", e);
+            }
+        }
+
+        @JavascriptInterface
         public String getLogInfo() {
             return safeCall("{\"path\":\"/sdcard/Download/geely_toolbox.log\",\"size\":\"0 KB\"}", () -> {
                 JSONObject obj = new JSONObject();

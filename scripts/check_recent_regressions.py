@@ -254,22 +254,75 @@ def evaluate(files):
     # 根因：亮度调节把 filter:brightness() 挂在 documentElement 上，等于给整个
     # 1760x670 视口套一层离屏缓冲，任何像素变化都要整屏重新离屏绘制 + 亮度重采样。
     # 实测切主题一次：布局 23 次 / 样式重算 35 次；改成合成层遮罩后降到 3 次，耗时降 2/3。
+    # 2026-12-09 车主决定彻底拔除亮度调节功能：整页 filter 与全屏遮罩层一律禁止回归。
+    # 遮罩层 z-index 顶到 2147483000 盖在所有弹窗之上，每次开弹窗都要多叠一层全屏混合，
+    # 正是车主说的「从出现界面到切换、消失，全程卡顿」的一部分。
     themes_js = clean(files.get('web/src/theme/themes.js', ''))
     if re.search(r'documentElement\.style\.filter\s*=|root\.style\.filter\s*=', themes_js):
         failures.append('theme-root-filter-banned')
-    if not re.search(r'function\s+applyDim\s*\(', themes_js):
-        failures.append('theme-dim-layer-missing')
-    # 换肤瞬间必须闸住逐属性过渡：102 张卡片同时补间 box-shadow/border-color，
+    if re.search(r'applyDim|tb-dim-layer|function\s+applyDim\s*\(', themes_js):
+        failures.append('theme-dim-layer-banned')
+    for _k in ('getDayBrightness', 'setDayBrightness', 'getNightBrightness', 'setNightBrightness'):
+        if _k in themes_js:
+            failures.append('theme-brightness-api-banned')
+    panel_vue = clean(files.get('web/src/components/ThemeV2Panel.vue', ''))
+    if re.search(r'stepBrightness|currentBrightnessLabel|brightnessPercent|sliderRef', panel_vue):
+        failures.append('theme-brightness-ui-banned')
+
+    # 2026-12-09 车主决定：弹窗过渡动画全部去掉。
+    # 全屏遮罩 1920×720 做 0.2s 透明度渐变，每帧整屏重新混合，车机掉帧。
+    # 视频逐帧实测开合只用 1~2 帧、中间无过渡帧，说明动画被压成硬切却仍付掉帧代价。
+    # 遮罩渐变与卡片缩放动画一律禁止回归（现有 20 个弹窗共用这一个组件）。
+    mw = clean(files.get('web/src/components/modals/ModalWrapper.vue', ''))
+    if re.search(r'modal-backdrop-fade|modalCardIn|modalCardOut|@keyframes\s+modalCard', mw):
+        failures.append('modal-transition-banned')
+    if re.search(r'<transition\b', mw):
+        failures.append('modal-transition-wrapper-banned')
+
+    # 2026-12-09 车主决定：所有二级弹窗、二级菜单、三级菜单做成白板 —— 点一下立刻出来，
+    # 不要任何过渡动画。全项目 transition-all / transition-colors / transition-transform
+    # 一律删除，只留进度条的宽度过渡（那是有用信息，不是装饰）。
+    #
+    # 放行：进度条的宽度过渡（进度走到哪是有用信息，不是装饰动画）。
+    # 按内容识别而非绝对行号 —— 行号会因上方增删代码而错位，导致进度条被误拦。
+    PROGRESS_FILES = {
+        'web/src/components/modals/UpdateModal.vue',
+        'web/src/components/modals/RabbitProgressModal.vue',
+        'web/src/components/modals/AppDetailModal.vue',
+        'web/src/components/modals/WheelKeyLearningModal.vue',
+        'web/src/components/modals/LogModal.vue',
+    }
+    banned_cls = re.compile(r'\btransition-(?:all|colors|transform|opacity|shadow)\b|\btransition-\[[^\]]+\]')
+    for path, text in files.items():
+        if not path.startswith('web/src/') or not path.endswith('.vue'):
+            continue
+        lines = text.split('\n')
+        for lineno, line in enumerate(lines, 1):
+            stripped = line.strip()
+            if stripped.startswith(('//', '*', '<!--')):
+                continue
+            if not banned_cls.search(line):
+                continue
+            # 进度条放行：该文件内、且上下文出现 h-full（宽度由 :style width 驱动）
+            if path in PROGRESS_FILES:
+                ctx = '\n'.join(lines[max(0, lineno - 4):lineno + 4])
+                if re.search(r'\bh-full\b', ctx) and re.search(r'width\s*:', ctx):
+                    continue
+            failures.append(f'ui-transition-banned:{path}:{lineno}')
+    # animate-* 是真实状态指示（转圈/同步中/按键捕获），不属装饰动画，保留
+    # <transition> 包裹全局禁止：Vue 会多等一帧才移除元素
+    for path, text in files.items():
+        if path.startswith('web/src/') and path.endswith('.vue'):
+            if re.search(r'<transition\b', text):
+                failures.append(f'ui-transition-wrapper-banned:{path}')
+    # 换肤瞬间必须闸住逐属性过渡：上百张卡片与按钮底座同时补间 box-shadow/border-color，
     # 中间那几帧就是车主说的「很虚的框框，然后突然又消失」。
+    # （卡片本体的 .18s 过渡已于 1.0.21 删除，此闸现在守的是按钮底座等处将来新增的过渡。）
     if not re.search(r'NO_TRANSITION_CLASS|tb-no-transition', themes_js):
         failures.append('theme-switch-no-transition-gate-missing')
     app_vue = files.get('web/src/App.vue', '')
     if not re.search(r'\.tb-no-transition', app_vue):
         failures.append('theme-switch-no-transition-css-missing')
-    # 切页签同样要闸住（整块 v-if 面板重建上百个元素）
-    subtabs = files.get('web/src/components/SubTabs.vue', '')
-    if not re.search(r'suppressTransitionsBriefly', subtabs):
-        failures.append('subtabs-no-transition-gate-missing')
     # 启动分段打点：旧日志只有「界面启动完成」一个总耗时，无法定位卡在哪一段
     main_act = files.get(JAVA+'MainActivity.java', '')
     for seg in ('段1', '段2', '段3', '段4'):
