@@ -30,6 +30,9 @@ static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmp
 static class Log {static void i(String t,String m){}}
 static String TAG="test";
 int lastPowerMode=1; float latestBatteryVoltage=0; int currentSpeedKmH=0; int lastKeyState=0;
+int lastEngineState=-1; boolean ignitionLatched=false;
+void latchIgnition(int level,String reason){ignitionLatched=true;}
+void clearIgnitionLatch(String reason){ignitionLatched=false;}
 %s
 boolean isEngineRunning(){%s}
 static void eq(Object want,Object got){if(!want.equals(got))throw new AssertionError(want+" != "+got);}
@@ -44,13 +47,12 @@ public static void main(String[] args)throws Exception{
    eq(5000L,parseIdleMs("mLastUserActivityTime="+new SimpleDateFormat(fmt).format(new Date(now-5000)),now,uptime));
  eq(-1L,parseIdleMs(null,now,uptime));
  DecisionTest t=new DecisionTest();
- t.lastPowerMode=0;t.latestBatteryVoltage=14f;eq(false,t.isEngineRunning());
- t.lastPowerMode=1;t.latestBatteryVoltage=12f;t.currentSpeedKmH=0;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=10f;t.currentSpeedKmH=0;eq(false,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=0f;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=13.5f;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=10f;t.currentSpeedKmH=10;eq(true,t.isEngineRunning());
- System.out.println("PASS production Java: idle formats/clamp, engine decisions (pure audio architecture)");
+  t.lastEngineState=3;t.currentSpeedKmH=0;eq(true,t.isEngineRunning());          // 发动机报文=3 运转，硬证据
+  t.lastEngineState=0;t.currentSpeedKmH=0;eq(false,t.isEngineRunning());         // 发动机报文=0 明确停转
+  t.lastEngineState=-1;t.currentSpeedKmH=10;eq(true,t.isEngineRunning());        // 信号缺失但车速>0，车在动必在转
+  t.lastEngineState=-1;t.currentSpeedKmH=0;t.ignitionLatched=false;eq(false,t.isEngineRunning()); // 无信号且未锁存，不在转
+  t.lastEngineState=-1;t.currentSpeedKmH=0;t.ignitionLatched=true;eq(true,t.isEngineRunning());   // 服务重启错过点火报文，锁存保持
+  System.out.println("PASS production Java: idle formats/clamp, engine decisions (ignition latch, no voltage)");
 }
 }
 ''' % (constants, methods, region(service,'public boolean isEngineRunning()'))

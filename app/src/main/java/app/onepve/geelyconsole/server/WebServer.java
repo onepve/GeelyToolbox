@@ -1,6 +1,10 @@
 package app.onepve.geelyconsole.server;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.widget.Toast;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,6 +12,7 @@ import android.util.Log;
 
 import app.onepve.geelyconsole.utils.SystemUtils;
 import app.onepve.geelyconsole.utils.PrefUtils;
+import app.onepve.geelyconsole.utils.RuntimeEnv;
 import app.onepve.geelyconsole.utils.UploadNoticeOverlay;
 
 import java.io.ByteArrayOutputStream;
@@ -17,6 +22,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
@@ -25,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -50,7 +59,19 @@ public class WebServer {
     private volatile WebServerCallback callback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ServerSocket serverSocket;
-    private boolean isRunning = false;
+    private volatile boolean isRunning = false;
+
+    // 【无线快传热点重连】当前绑定到的局域网 IP，供界面显示与日志排查
+    private volatile String boundIp;
+
+    // 【无线快传热点重连】网络变化监听：Wi-Fi 切换/热点断开时自动重绑
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private final Handler rebindHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingRebind;
+
+    // 【无线快传热点重连】轮询等待可被网络变化立即唤醒，避免连上热点后干等整 3 秒才重绑
+    private final Object rebindLock = new Object();
+    private volatile boolean rebindSignal = false;
 
     /**
      * v1.8.33.24: 快传服务全局单例化，生命周期随进程常驻。
@@ -92,29 +113,223 @@ public class WebServer {
     public synchronized void start() {
         if (isRunning) return;
         isRunning = true;
+        registerNetworkCallback();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                try {
-                    serverSocket = new ServerSocket(PORT);
-                    while (isRunning && !serverSocket.isClosed()) {
-                        try {
-                            Socket client = serverSocket.accept();
-                            handleClient(client);
-                        } catch (Exception e) {
-                            if (!isRunning) break;
-                        }
-                    }
-                } catch (Exception ignored) {
-                } finally {
-                    isRunning = false;
-                }
+                bindAndServe();
             }
         }, "GeelyWebServer").start();
     }
 
+    /**
+     * 【无线快传热点重连】只绑定局域网 IP 的监听主循环。
+     * 原实现 new ServerSocket(PORT) 绑定 0.0.0.0，会把 8888 端口同时暴露在
+     * 车联网 TBox 内部网卡与蜂窝网络上，违反「严禁外网暴露端口」。
+     * 现只绑定 RuntimeEnv.pickBindableLanIp() 返回的局域网 IP。
+     *
+     * 车主确认：只有「车机连手机热点」或「手机连车机热点」时才允许绑定；
+     * 一个局域网 IP 都挑不到时绝不降级绑全网卡——宁可不服务，也不外泄。
+     */
+    private void bindAndServe() {
+        // 「状态变化时才记」：首次记一条，之后只有从有 IP 变成无 IP（或反过来）才再记，
+        // 避免每 3 秒重试都刷一条 warn，把真正要查的行淹掉。
+        boolean loggedNoIp = false;
+        while (isRunning) {
+            String ip = RuntimeEnv.pickBindableLanIp();
+            if (ip == null) {
+                boundIp = null;
+                if (!loggedNoIp) {
+                    loggedNoIp = true;
+                    Log.w(TAG, "未检测到可用局域网 IP，暂不绑定端口（不降级绑全网卡）");
+                }
+                awaitRebindOrTimeout(3000);
+                continue;   // 继续轮询，等车主连上热点
+            }
+            loggedNoIp = false;   // 拿到 IP 了，下次再落空时重新记一条
+            ServerSocket socket = null;
+            try {
+                socket = new ServerSocket();
+                // 必须开端口复用：热点断开重连后车机常拿到同一个 IP，
+                // 此时旧 socket 虽已关闭但内核仍持有 TIME_WAIT，不开复用会绑定失败，
+                // 车主表现为「重连后手机访问 8888 被拒」。
+                socket.setReuseAddress(true);
+                socket.bind(new java.net.InetSocketAddress(InetAddress.getByName(ip), PORT), 50);
+                serverSocket = socket;
+                boundIp = ip;
+                Log.i(TAG, "已绑定 " + ip + ":" + PORT + "（仅局域网，不暴露外网）");
+                notifyBoundIpChanged();
+                while (isRunning && !socket.isClosed()) {
+                    try {
+                        Socket client = socket.accept();
+                        handleClient(client);
+                    } catch (Exception e) {
+                        if (!isRunning || socket.isClosed()) break;
+                    }
+                }
+            } catch (Exception e) {
+                boundIp = null;
+                Log.w(TAG, "绑定 " + ip + ":" + PORT + " 失败: " + e.getMessage());
+                awaitRebindOrTimeout(3000);
+            } finally {
+                closeQuietly(socket);
+                if (serverSocket == socket) serverSocket = null;
+            }
+        }
+        boundIp = null;
+    }
+
+    /**
+     * 等待网络变化唤醒，或超时后自行重试。
+     * 直接 Thread.sleep(3000) 的旧实现：车机连上热点后若 socket 尚为 null，
+     * 轮询要干等整 3 秒才重挑 IP，表现为「车机已连热点、手机访问 8888 被拒」。
+     * 现改为可被 scheduleRebind 立即唤醒，等待粒度 200ms。
+     */
+    private void awaitRebindOrTimeout(long ms) {
+        synchronized (rebindLock) {
+            rebindSignal = false;
+            long deadline = System.currentTimeMillis() + ms;
+            while (!rebindSignal && isRunning && System.currentTimeMillis() < deadline) {
+                try { rebindLock.wait(200); } catch (InterruptedException ignored) { break; }
+            }
+            rebindSignal = false;
+        }
+    }
+
+    private void signalRebind() {
+        synchronized (rebindLock) {
+            rebindSignal = true;
+            rebindLock.notifyAll();
+        }
+    }
+
+    private void closeQuietly(ServerSocket s) {
+        if (s == null) return;
+        try { s.close(); } catch (Exception ignored) {}
+    }
+
+    /** 当前绑定到的局域网 IP；未绑定时返回 null */
+    public String getBoundIp() {
+        return boundIp;
+    }
+
+    /** 获取全局单例（未创建时返回 null）；仅供界面读取绑定状态，不负责创建 */
+    public static WebServer getSharedInstance() {
+        synchronized (sSharedLock) {
+            return sSharedInstance;
+        }
+    }
+
+    /**
+     * 实测端口是否真的在监听。
+     * 界面此前只显示网卡 IP，车机连上热点但服务未绑定时车主拿到一个连不上的地址，
+     * 表现为手机访问 ERR_CONNECTION_REFUSED 却无从判断原因。现改为真实探测本机回环。
+     */
+    public boolean isPortReallyListening() {
+        if (boundIp == null) return false;
+        try (Socket probe = new Socket()) {
+            probe.connect(new java.net.InetSocketAddress(boundIp, PORT), 600);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 网络变化时自动重绑。
+     * 车机从家里 Wi-Fi 切到手机热点后，旧 IP 失效，必须重新挑 IP 重建监听，
+     * 否则手机访问不到助手。
+     */
+    private void registerNetworkCallback() {
+        if (networkCallback != null) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    scheduleRebind(false);
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    // 断开必须强制拆掉旧 socket：热点重连后车机常拿到同一个 IP，
+                    // 若只比对「IP 是否变化」，同 IP 会被当成无需重绑，旧 socket 实际已失效，
+                    // 车主表现为「第一次能访问，断开重连后手机访问 8888 被拒」。
+                    scheduleRebind(true);
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    scheduleRebind(false);
+                }
+            };
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            Log.w(TAG, "注册网络监听失败，改为轮询: " + e.getMessage());
+            networkCallback = null;
+        }
+    }
+
+    /**
+     * 300ms 去抖：网络抖动时 onLost/onAvailable 会连发多次，避免反复重建端口。
+     *
+     * @param force 网络已断开时传 true：不管重连后 IP 是否变化都拆掉旧 socket 重新绑定。
+     */
+    private void scheduleRebind(final boolean force) {
+        if (!isRunning) return;
+        rebindHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (pendingRebind != null) rebindHandler.removeCallbacks(pendingRebind);
+                pendingRebind = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isRunning) return;
+                        String newIp = RuntimeEnv.pickBindableLanIp();
+                        if (newIp == null) {
+                            boundIp = null;
+                            Log.w(TAG, "网络变化后无可用局域网 IP");
+                            closeCurrentSocket();
+                        } else if (force || !newIp.equals(boundIp)) {
+                            Log.i(TAG, "网络变化 " + boundIp + " -> " + newIp
+                                    + (force ? "（网络曾断开，强制重建监听）" : "，重建监听"));
+                            closeCurrentSocket();   // 唤醒 accept 循环，由 bindAndServe 重新挑 IP
+                        }
+                        // 无论是否已绑定都要唤醒：socket 尚为 null 时 closeCurrentSocket 无效，
+                        // 否则会卡在 3 秒轮询上，车主表现为「已连热点但 8888 被拒」
+                        signalRebind();
+                    }
+                };
+                rebindHandler.postDelayed(pendingRebind, 300);
+            }
+        });
+    }
+
+    private synchronized void closeCurrentSocket() {
+        if (serverSocket != null) closeQuietly(serverSocket);
+    }
+
+    /** 绑定 IP 变化后通知界面刷新显示的车机 IP */
+    private void notifyBoundIpChanged() {
+        try {
+            Intent intent = new Intent("app.onepve.geelyconsole.ACTION_WEB_SERVER_BOUND_IP");
+            intent.putExtra("ip", boundIp == null ? "" : boundIp);
+            intent.putExtra("port", PORT);
+            intent.setPackage(context.getPackageName());
+            context.sendBroadcast(intent);
+        } catch (Exception ignored) {}
+    }
+
     public synchronized void stop() {
         isRunning = false;
+        // 【无线快传热点重连】停止时唤醒轮询等待线程，让其退出而不是空等 3 秒
+        try {
+            synchronized (rebindLock) {
+                rebindSignal = true;
+                rebindLock.notifyAll();
+            }
+        } catch (Exception ignored) {}
         if (serverSocket != null) {
             try {
                 serverSocket.close();

@@ -71,7 +71,9 @@
     <CleanDownloadModal />
     <VoiceThemeImportModal />
     <FuelBackupImportModal />
+    <FuelCloudModal />
     <AllAppsModal />
+
     <OilPriceModal />
 
     <!-- 极简 Toast 提示 (置顶于所有弹窗与遮罩层之上的最高层级) -->
@@ -216,6 +218,7 @@ import FrameLearningModal from './components/modals/FrameLearningModal.vue';
 import CleanDownloadModal from './components/modals/CleanDownloadModal.vue';
 import VoiceThemeImportModal from './components/modals/VoiceThemeImportModal.vue';
 import FuelBackupImportModal from './components/modals/FuelBackupImportModal.vue';
+import FuelCloudModal from './components/modals/FuelCloudModal.vue';
 import AllAppsModal from './components/modals/AllAppsModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 

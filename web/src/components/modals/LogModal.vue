@@ -455,7 +455,8 @@ const MODULE_LABELS = {
   '音频与蓝牙': '音频与蓝牙',
   '专车语音': '专车语音',
   '屏保与主题': '屏保与主题',
-  '电源与系统': '电源与系统'
+  '电源与系统': '电源与系统（常驻）',
+  '行程油耗': '行程油耗'
 };
 const moduleSwitches = ref([]);
 
@@ -479,14 +480,21 @@ function loadModuleSwitches() {
 
 function setAllModules(enabled) {
   moduleSwitches.value.forEach(item => {
+    // 电源与系统常驻基线：批量开关跳过（后端也会拒绝关闭）
+    if (item.key === '电源与系统') return;
     item.enabled = enabled;
     bridge.call('setLogModuleSwitch', item.key, enabled);
   });
-  showToast(`8大业务日志已全部${enabled ? '开启' : '关闭'}`);
+  showToast(`业务日志已全部${enabled ? '开启' : '关闭'}`);
   fetchLogs(true);
 }
 
 function toggleModule(key) {
+  // 电源与系统是开机自检基线，常驻不可关（后端也会拒绝）
+  if (key === '电源与系统') {
+    showToast('电源与系统日志常驻开启，不能关闭');
+    return;
+  }
   const item = moduleSwitches.value.find(m => m.key === key);
   if (!item) return;
   item.enabled = !item.enabled;

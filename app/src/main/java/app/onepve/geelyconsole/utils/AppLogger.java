@@ -35,10 +35,10 @@ public class AppLogger {
     private static android.content.Context appContext = null;
     private static final String PREFS_LOG_SWITCHES = "log_module_switches";
 
-    // 8 大领域核心业务采集开关
+    // 9 大领域核心业务采集开关（车主 2026-12-07：57 个散标签统一收敛为 9 个固定分类）
     private static final java.util.List<String> KNOWN_MODULES = java.util.Arrays.asList(
             "车身联动", "挡位与模式", "车门与尾门", "方控按键",
-            "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统");
+            "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统", "行程油耗");
 
     private static final java.util.Map<String, Boolean> DEFAULT_MODULE_STATES = new java.util.HashMap<>();
     static {
@@ -50,7 +50,9 @@ public class AppLogger {
         DEFAULT_MODULE_STATES.put("音频与蓝牙", false);
         DEFAULT_MODULE_STATES.put("专车语音", false);
         DEFAULT_MODULE_STATES.put("屏保与主题", false);
-        DEFAULT_MODULE_STATES.put("电源与系统", false);
+        // 【2026-12-07】电源与系统升为开机自检基线，必须常驻（开机记录不受开关过滤）
+        DEFAULT_MODULE_STATES.put("电源与系统", true);
+        DEFAULT_MODULE_STATES.put("行程油耗", false);
     }
 
     // 旧标签智能收敛映射表：杜绝散落的 40+ 标签脱离开关管控
@@ -109,6 +111,24 @@ public class AppLogger {
         MODULE_MAPPING.put("悬浮胶囊", "电源与系统");
         MODULE_MAPPING.put("座舱自动化", "电源与系统");
         MODULE_MAPPING.put("系统日志", "电源与系统");
+
+        // 【通用版补全】实测全仓还有这些散标签，全部按职责边界归位（调用点不动，入口收敛）：
+        MODULE_MAPPING.put("车身联动单门", "车身联动");
+        MODULE_MAPPING.put("引擎盖", "车身联动");
+        MODULE_MAPPING.put("车辆迎宾", "车身联动");
+        MODULE_MAPPING.put("报文学习", "挡位与模式");
+        MODULE_MAPPING.put("方控按键学习", "方控按键");
+        MODULE_MAPPING.put("方控通道", "方控按键");
+        MODULE_MAPPING.put("方控自定义列表", "方控按键");
+        MODULE_MAPPING.put("语音仲裁", "专车语音");
+        MODULE_MAPPING.put("语音试听", "专车语音");
+        MODULE_MAPPING.put("加油感知", "行程油耗");
+        MODULE_MAPPING.put("加油基准", "行程油耗");
+        MODULE_MAPPING.put("网络中枢", "电源与系统");
+        MODULE_MAPPING.put("ADB", "电源与系统");
+        MODULE_MAPPING.put("启动耗时", "电源与系统");
+        MODULE_MAPPING.put("屏幕采集", "电源与系统");
+        MODULE_MAPPING.put("系统启动", "电源与系统");
     }
 
     /**
@@ -187,6 +207,8 @@ public class AppLogger {
     public static void setModuleEnabled(String module, boolean enabled) {
         if (appContext == null) return;
         String norm = normalizeModule(module);
+        // 开机自检基线常驻：不允许通过接口关闭，否则开机记录丢失，问题无法排查
+        if (!enabled && isSystemBaseline(norm)) return;
         android.content.SharedPreferences prefs = app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
         if (prefs == null) return;
         prefs.edit().putBoolean(norm, enabled).apply();

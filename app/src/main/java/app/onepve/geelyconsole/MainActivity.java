@@ -51,6 +51,7 @@ import app.onepve.geelyconsole.services.VehicleAutomationService;
 import app.onepve.geelyconsole.utils.AdbClient;
 import app.onepve.geelyconsole.utils.AppLogger;
 import app.onepve.geelyconsole.utils.AutoPilotManager;
+import app.onepve.geelyconsole.utils.CloudBackup;
 import app.onepve.geelyconsole.utils.DownloadManager;
 import app.onepve.geelyconsole.utils.ForegroundAppDetector;
 import app.onepve.geelyconsole.utils.IdleScreensaverManager;
@@ -150,6 +151,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
     };
 
+    // 【无线快传热点重连】快传服务重绑后刷新界面显示的车机 IP
+    private final BroadcastReceiver webServerBoundIpReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            pushNetworkStatusToWeb();
+        }
+    };
+
     private final BroadcastReceiver volumeChangeReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -190,6 +199,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("net_type", net.typeName);
                     obj.put("is_wifi", net.isWifiOrLan);
                     obj.put("is_cellular", net.isCellular);
+                    // 【无线快传热点重连】快传服务实际绑定到的 IP：WebServer 现在只绑局域网 IP，
+                    // 未连热点时不绑定（不降级绑全网卡）。界面应据此提示车主。
+                    try {
+                        WebServer ws = WebServer.getSharedInstance();
+                        String bound = ws == null ? null : ws.getBoundIp();
+                        obj.put("web_bound_ip", bound == null ? "" : bound);
+                        obj.put("web_bound_port", 8888);
+                    } catch (Exception ignored) {}
                     if (webView != null) {
                         webView.evaluateJavascript("if(window.onNetworkChanged) window.onNetworkChanged(" + obj.toString() + ");", null);
                     }
@@ -237,6 +254,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         super.onCreate(savedInstanceState);
         currentActivity = new WeakReference<>(this);
         AppLogger.init(this);
+        // 加油台账云备份补传：车主手动打开助手时也顺手补一次。
+        // 内部自己判断开关、口令、车架号和改动时间，不满足直接返回、不开线程。
+        try {
+            CloudBackup.onVehicleStart(this);
+        } catch (Throwable t) {
+            Log.w(TAG, "fuel cloud startup sync failed: " + t.getMessage());
+        }
         // ── 启动取证（v1.8.33.5：只打点，不改任何执行顺序与判断逻辑）──────────────
         // 1) 进程被拉起 → onCreate 入口之间耗掉的时间：dex 加载、类校验、资源预加载都在这里。
         //    之前只有「界面启动完成」一个总耗时，无法区分「进程加载慢」与「onCreate 慢」。
@@ -293,6 +317,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             netFilter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
             netFilter.addAction("android.net.conn.TETHER_STATE_CHANGED");
             registerReceiver(networkChangeReceiver, netFilter);
+        } catch (Exception ignored) {}
+        try {
+            // 【无线快传热点重连】快传服务绑定 IP 变化（WebServer 重绑后广播）
+            registerReceiver(webServerBoundIpReceiver,
+                    new IntentFilter("app.onepve.geelyconsole.ACTION_WEB_SERVER_BOUND_IP"));
         } catch (Exception ignored) {}
         try {
             registerReceiver(volumeChangeReceiver, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
@@ -768,6 +797,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         super.onDestroy();
         try {
             unregisterReceiver(networkChangeReceiver);
+        } catch (Exception ignored) {}
+        try {
+            unregisterReceiver(webServerBoundIpReceiver);
         } catch (Exception ignored) {}
         try {
             unregisterReceiver(volumeChangeReceiver);
@@ -2338,7 +2370,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean saveFuelConfig(String configJson) {
             try {
                 if (configJson == null || configJson.trim().isEmpty()) return false;
-                return FuelManager.saveConfig(MainActivity.this, new JSONObject(configJson));
+                boolean ok = FuelManager.saveConfig(MainActivity.this, new JSONObject(configJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "saveFuelConfig error", e);
                 return false;
@@ -2365,7 +2399,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean addFuelRecord(String recordJson) {
             try {
                 if (recordJson == null || recordJson.trim().isEmpty()) return false;
-                return FuelManager.addRecord(MainActivity.this, new JSONObject(recordJson));
+                boolean ok = FuelManager.addRecord(MainActivity.this, new JSONObject(recordJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "addFuelRecord error", e);
                 return false;
@@ -2376,7 +2412,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean updateFuelRecord(String recordJson) {
             try {
                 if (recordJson == null || recordJson.trim().isEmpty()) return false;
-                return FuelManager.updateRecord(MainActivity.this, new JSONObject(recordJson));
+                boolean ok = FuelManager.updateRecord(MainActivity.this, new JSONObject(recordJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "updateFuelRecord error", e);
                 return false;
@@ -2388,7 +2426,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             try {
                 if (recordId == null || recordId.trim().isEmpty()) return false;
                 long id = Long.parseLong(recordId);
-                return FuelManager.deleteRecord(MainActivity.this, id);
+                boolean ok = FuelManager.deleteRecord(MainActivity.this, id);
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "deleteFuelRecord error", e);
                 return false;
@@ -2397,22 +2437,30 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public boolean clearFuelRecords() {
-            return FuelManager.clearRecords(MainActivity.this);
+            boolean ok = FuelManager.clearRecords(MainActivity.this);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
 
         @JavascriptInterface
         public boolean clearMonthlyRecords(String month) {
-            return FuelManager.clearMonthlyRecords(MainActivity.this, month);
+            boolean ok = FuelManager.clearMonthlyRecords(MainActivity.this, month);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
 
         @JavascriptInterface
         public boolean clearYearlyArchive(String year) {
-            return FuelManager.clearYearlyArchive(MainActivity.this, year);
+            boolean ok = FuelManager.clearYearlyArchive(MainActivity.this, year);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
 
         @JavascriptInterface
         public boolean saveMonthlyAdjustment(String month, double totalPaid, double totalLiters) {
-            return FuelManager.saveMonthlyAdjustment(MainActivity.this, month, totalPaid, totalLiters);
+            boolean ok = FuelManager.saveMonthlyAdjustment(MainActivity.this, month, totalPaid, totalLiters);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
 
         // ═══ 加油台账导出 / 导入（车主 2026-11-11 要求，替代已移除的批量清空）═══
@@ -2432,8 +2480,59 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public String importFuelBackup(String fileName) {
-            return safeCall("{\"ok\":false,\"msg\":\"导入失败\"}",
+            String r = safeCall("{\"ok\":false,\"msg\":\"导入失败\"}",
                     () -> FuelManager.importBackup(MainActivity.this, fileName));
+            try {
+                if (new JSONObject(r).optBoolean("ok", false)) {
+                    CloudBackup.maybeSyncInBackground(MainActivity.this);
+                }
+            } catch (Throwable ignored) {}
+            return r;
+        }
+
+        // ═══ 加油台账云备份（车主 2026-12-10 要求：车机恢复出厂后重装助手即可找回台账）═══
+        // 云端只存密文，口令既不上传也不落盘；网络动作全走后台线程，结果回传前端。
+        @JavascriptInterface
+        public String getFuelCloudStatus() {
+            return safeCall("{\"ok\":false,\"vin_ok\":false,\"configured\":false,\"enabled\":false}",
+                    () -> CloudBackup.localStatus(MainActivity.this));
+        }
+        @JavascriptInterface
+        public void checkFuelCloud() {
+            CloudBackup.check(MainActivity.this, json -> notifyWeb("onFuelCloudChecked", json));
+        }
+        @JavascriptInterface
+        public void setupFuelCloud(String pass) {
+            CloudBackup.setup(MainActivity.this, pass, json -> notifyWeb("onFuelCloudSetup", json));
+        }
+        @JavascriptInterface
+        public void uploadFuelCloud() {
+            CloudBackup.uploadNow(MainActivity.this, json -> notifyWeb("onFuelCloudUploaded", json));
+        }
+        @JavascriptInterface
+        public void restoreFuelCloud(String pass) {
+            CloudBackup.restore(MainActivity.this, pass, json -> notifyWeb("onFuelCloudRestored", json));
+        }
+        @JavascriptInterface
+        public void disableFuelCloud() {
+            CloudBackup.disable(MainActivity.this);
+        }
+
+        /** 云端异步结果回传前端（统一切回主线程） */
+        private void notifyWeb(final String fn, final String json) {
+            final String payload = (json == null || json.trim().isEmpty()) ? "{}" : json;
+            MainActivity.this.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (webView != null) {
+                            webView.evaluateJavascript("if(window." + fn + ") window." + fn + "(" + payload + ");", null);
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "notifyWeb " + fn + " error", t);
+                    }
+                }
+            });
         }
 
 

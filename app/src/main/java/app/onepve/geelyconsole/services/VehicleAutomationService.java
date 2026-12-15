@@ -1159,7 +1159,7 @@ public class VehicleAutomationService extends Service {
     private static final Pattern P_IPK_INSTANT_SPEED =
             Pattern.compile("(?:onVehicleEventIpkSpeed[^0-9a-fA-F]*state=(?:0x)?([0-9a-fA-F]+)|VehId=Vehicle_IPK_Speed\\s+value=(?:0x)?([0-9a-fA-F]+)|INFO_ID_IPKINFO_INSTANT_SPEED.*?(?:funcValue\\((?:0x)?([0-9a-fA-F]+)\\)|value\\s*[:=]\\s*(?:0x)?([0-9a-fA-F]+)))");
     private static final Pattern P_VEHICLE_GEAR =
-            Pattern.compile("VehId=Vehicle_Gear\\s+value=(?:0x)?([0-9a-fA-F]+)");
+            Pattern.compile("VehId=Vehicle_Gear\\s+value=(?:0x)?([0-9a-fA-F]{1,4})");
     private static final Pattern P_FUNVALUE =
             Pattern.compile("funValue\\((?:0x)?([0-9a-fA-F]+)\\)");
     private static final Pattern P_IPK_TOTAL_ODO =
@@ -1899,16 +1899,55 @@ public class VehicleAutomationService extends Service {
             try {
                 Matcher m = P_VEHICLE_GEAR.matcher(line);
                 if (m.find()) {
-                    int rawHex = Integer.parseInt(m.group(1), 16);
-                    int low = rawHex & 0x0F;
-                    if (low == 0x05) gearVal = 5;      // P 挡 (驻车)
-                    else if (low == 0x04) gearVal = 4; // R 挡 (倒挡)
-                    else if (low == 0x03) gearVal = 3; // N 挡 (空挡)
-                    else if (low == 0x02) gearVal = 2; // D 挡 (前进)
-                    else if (low == 0x06 || low == 0x07) gearVal = 6; // S 挡
-                    else if (low >= 2 && low <= 7) gearVal = low;
+                    String hexStr = m.group(1);
+                    // 【解析前先卡宽度】P_VEHICLE_GEAR 已限定 1~4 位十六进制，这里再挡一道，
+                    // 超宽脏值直接记日志告警并弃用，不再交给 parseInt 抛异常被空 catch 吞掉。
+                    if (hexStr.length() > 4) {
+                        AppLogger.w("挡位与模式", "换挡报文十六进制宽度越界(" + hexStr.length() + " 位)，本行已弃用: " + hexStr);
+                    } else {
+                        int rawHex = Integer.parseInt(hexStr, 16);
+                        int low = rawHex & 0x0F;
+                        if (low == 0x05) gearVal = 5;      // P 挡 (驻车)
+                        else if (low == 0x04) gearVal = 4; // R 挡 (倒挡)
+                        else if (low == 0x03) gearVal = 3; // N 挡 (空挡)
+                        else if (low == 0x02) gearVal = 2; // D 挡 (前进)
+                        else if (low == 0x06 || low == 0x07) gearVal = 6; // S 挡
+                        else if (low >= 2 && low <= 7) gearVal = low;
+                        // 【高位语义留证】高 4 位语义在实车报文与代码注释中均无依据，
+                        // 不做高 4 位白名单——白名单会把尚未见过的合法报文直接挡死。
+                        // 改为「记录但不阻塞」：照常按低 4 位识别挡位，同时把完整原始值留痕；
+                        // 同一原始值本次开机只记一次，避免每 3 秒一条刷屏。
+                        if ((rawHex & 0xF0) != 0) {
+                            boolean firstSeen;
+                            synchronized (gearHighNibbleLogged) {
+                                firstSeen = !gearHighNibbleLogged.get(rawHex & 0xFF);
+                                if (firstSeen) gearHighNibbleLogged.set(rawHex & 0xFF);
+                            }
+                            if (firstSeen) {
+                                AppLogger.i("挡位与模式", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
+                                        + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
+                                        + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截"
+                                        + "（本次开机同一原始值只记这一条）");
+                            }
+                        }
+                    }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                // 【解析异常留痕】换挡是车身联动与 360 的触发源，解析失败必须留痕才能定位。
+                AppLogger.w("挡位与模式", "换挡报文解析异常，本行已弃用: " + e.getMessage());
+            }
+        }
+
+        // 【挡位第二信源】车机 VehicleManager/InteractiveServiceImpl 的 onDrivingStatusChanged driveMode:X档。
+        // 实车日志里 14 次真实换挡它 14 次全报、3~120ms 到本机；反观 Vehicle_Gear 同时段 14 次只报 7 次
+        // （快速连拨的 N、D 直接缺帧），还会晚到 1~4 秒。只做补充信源，Vehicle_Gear 仍是主真源。
+        // 其他车型若无该报文则本分支永远不命中，零影响。
+        if (gearVal <= 0 && line.contains("onDrivingStatusChanged") && line.contains("driveMode:")) {
+            if (line.contains("driveMode:D档")) gearVal = 2;       // 前进挡
+            else if (line.contains("driveMode:N档")) gearVal = 3;  // 空挡
+            else if (line.contains("driveMode:R档")) gearVal = 4;  // 倒车挡
+            else if (line.contains("driveMode:P档")) gearVal = 5;  // 驻车挡
+            else if (line.contains("driveMode:S档")) gearVal = 6;  // 运动挡
         }
 
         // 车型专属挡位解析委派：当前车型声明了修补逻辑则由专属 Java 文件完全接管；
@@ -2197,13 +2236,92 @@ public class VehicleAutomationService extends Service {
      * 判定整车是否处于真正点火启动/行车就绪状态
      */
     public boolean isEngineRunning() {
-        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据，绝不因未收到点火报文而判定熄火
-        if (lastPowerMode == 0) return false;
-        if (currentSpeedKmH > 0) return true;
-        if (latestBatteryVoltage >= 13.2f) return true;
-        if (lastPowerMode == 1 || lastKeyState == 2) return true;
-        if (latestBatteryVoltage > 0 && latestBatteryVoltage < 12.8f && currentSpeedKmH == 0) return false;
-        return true;
+        // 【实车日志 114268/114812/398233 修正，对齐专用版】
+        // 1. 原判据把「钥匙档位=2 / 电压>=13.2V」当成发动机在转，都是错的：
+        //    钥匙 2 可以是「不踩刹车点亮仪表屏」，发动机根本没转；
+        //    12V 电瓶冷启动瞬时跌落、静置浮充都会让电压判据两头误判。
+        // 2. 现判据 = 发动机真源唯一权威，车速作旁证：
+        //    engineState=3 运转 / =1 启动中 → 硬证据；=0 停转 → 明确不在转；
+        //    信号缺失时：车速>0 → 车在动必在转；否则认「点火锁存」，
+        //    服务重启错过点火报文后只要此前确认过点火就继续认在转，直到明确熄火证据才解除。
+        // 钥匙档位与电压彻底退出「发动机是否运转」判定；电压仍保留给电瓶电压显示。
+        if (lastEngineState == 3) {            // 发动机运转，硬证据
+            latchIgnition(2, "发动机报文=3 运转");
+            return true;
+        }
+        if (lastEngineState == 1) {            // 启动中按运转处理
+            latchIgnition(2, "发动机报文=1 启动中");
+            return true;
+        }
+        if (lastEngineState == 0) {            // 发动机明确停转
+            clearIgnitionLatch("发动机报文=0 明确停转");
+            return false;
+        }
+        if (currentSpeedKmH > 0) {             // 车速大于 0 = 车在动，必然已点火（通电时恒为 0）
+            latchIgnition(2, "车速=" + currentSpeedKmH + "km/h 车在动");
+            return true;
+        }
+        return ignitionLatched;
+    }
+
+    /**
+     * 点火锁存：证据分两级。
+     * 等级 2 = 硬证据（发动机报文 / 车速>0），挡位与模式语音全放行；
+     * 等级 1 = 仅挡位旁证（收到非 P 挡），只放行挡位语音，模式语音仍静默 ——
+     * 防止万一挡位信号在熄火期误报时满车乱播。
+     */
+    private void latchIgnition(int level, String reason) {
+        if (!ignitionLatched || level > ignitionLatchLevel) {
+            boolean wasLatched = ignitionLatched;
+            ignitionLatched = true;
+            ignitionLatchLevel = level;
+            AppLogger.diag("挡位与模式", "【点火锁存】" + (wasLatched ? "等级提升" : "确认点火")
+                    + " | 等级=" + level + (level >= 2 ? "(硬证据·挡位与模式全放行)" : "(仅挡位旁证·模式仍静默)")
+                    + " | 原因=" + reason);
+        }
+    }
+
+    /** 收到明确熄火证据时解除锁存，回到静默。 */
+    private void clearIgnitionLatch(String reason) {
+        if (ignitionLatched) {
+            ignitionLatched = false;
+            ignitionLatchLevel = 0;
+            AppLogger.diag("挡位与模式", "【点火锁存解除】原因=" + reason);
+        }
+    }
+
+    /** 车辆点火状态四态：熄火 / 通电 / 怠速 / 行驶，对外统一口径。 */
+    public static final int IGN_OFF = 0;    // 熄火
+    public static final int IGN_ACC = 1;    // 通电（发动机未启动）
+    public static final int IGN_IDLE = 2;   // 怠速（发动机运转，车速 0）
+    public static final int IGN_DRIVE = 3;  // 行驶（发动机运转，车速 > 0）
+
+    public int getIgnitionState() {
+        if (!isEngineRunning()) {
+            // 发动机没转：钥匙 0 是熄火，其余（1=只通电、2=通电未点火）都算通电
+            return lastKeyState == 0 ? IGN_OFF : IGN_ACC;
+        }
+        return currentSpeedKmH > 0 ? IGN_DRIVE : IGN_IDLE;
+    }
+
+    public static String ignitionStateName(int state) {
+        switch (state) {
+            case IGN_OFF: return "熄火";
+            case IGN_ACC: return "通电";
+            case IGN_IDLE: return "怠速";
+            case IGN_DRIVE: return "行驶";
+            default: return "未知";
+        }
+    }
+
+    /** 是否已成功点火（发动机在转）。通电不等于点火。 */
+    public boolean isIgnited() {
+        return isEngineRunning();
+    }
+
+    /** 是否仅通电而未点火（车机/仪表屏亮，发动机没转）。 */
+    public boolean isPoweredOnly() {
+        return !isEngineRunning() && lastKeyState != 0;
     }
 
     /**
@@ -2226,6 +2344,24 @@ public class VehicleAutomationService extends Service {
     /** 车速取证分档的上一次档位（整 5km/h 一档，避免高频刷屏） */
     private int lastSpeedBucketForRecord = -1;
 
+    /** 点火锁存状态与证据等级（2=硬证据 1=挡位旁证），见 latchIgnition() */
+    private volatile boolean ignitionLatched = false;
+    private volatile int ignitionLatchLevel = 0;
+    /** 上一次点火四态，用于跃迁留证 */
+    private int lastIgnitionState = -1;
+    /** 钥匙位原始值留证（0=OFF 1=ACC 2=ON 4=点火过渡），诊断日志用 */
+    private volatile int lastKeyRawByte = -1;
+    /** 发动机报文原始值留证（0=停转 1=启动中 3=运转 255=熄火瞬间） */
+    private volatile int lastEngineRaw = -1;
+    /** 驻车一次性重置锁：只在「刚挂入 P 挡」那一帧执行一次快照与行程重置 */
+    private volatile boolean isParkedResetDone = false;
+    /** 挡位静默同步日志去重：内容完全相同不重复打 */
+    private String lastGearSilentSyncLogLine = "";
+    /** 油量快照日志去重：内容完全相同不重复打 */
+    private String lastFuelSnapshotLogLine = null;
+    /** 挡位报文高位非零：同一原始值本次开机只记一次 */
+    private final java.util.BitSet gearHighNibbleLogged = new java.util.BitSet();
+
     /**
      * 挡位中文名：直接复用 GearStateMachine 的既有编码口径（2/17/18=D、3/19=N、
      * 4/20=R、5/21=P、6/7/22=S），绝不另起一套映射，避免两处口径漂移。
@@ -2245,14 +2381,39 @@ public class VehicleAutomationService extends Service {
         if (gearStateMachine == null) return;
 
         // 核心铁律：熄火下电与等红绿灯自动启停精准物理隔离！
-        // 1. 真正熄火判定：lastPowerMode == 0 或 引擎已关闭且车速为0
-        //    此时底盘 PDC/SensorModule 会以 500ms 周期性轮询 TCU 挡位 (上报 0x00200230 等)，
-        //    绝对严禁调用 resetState() 将 lastGearPos 归零为 -1，绝对严禁对轮询心跳发声！
-        boolean isReallyShutDown = (lastPowerMode == 0 || (!isEngineRunning() && currentSpeedKmH == 0));
-        if (isReallyShutDown) {
-            // 熄火停在 P 挡时，仅静默维持 P 挡基准，拦截所有非 P 挡误报与轮询心跳，彻底根除死循环！
-            if (gear == 5) {
-                gearStateMachine.updateGear(5, false, getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE));
+        // 【实车日志 114268 修正】实测熄火(钥匙档位 0)期间仍有大量挡位报文，
+        // 全部是 SensorModule 的 getFunctionValue 轮询与 AVM 的 same value 重复播报。
+        // 原判据「lastPowerMode == 0 或 引擎已关闭且车速为0」在通电未点火时会漏判。
+        // 现改为按点火四态直接把关：只有怠速/行驶才放行换挡处理。
+        // 【实车日志 398233 新增】挡位解锁证据必须在点火关之前生效：
+        // 车速>0（通电恒为 0）、收到非 P 挡（熄火/通电期零出现）本身就是点火证据。
+        // 这样「怠速 P 挡更新后没声」不需要手动按 P 档解锁：挂上 D 挡那一刻就确认点火并播报。
+        if (gear != 5 && gear != 21) {
+            latchIgnition(1, "收到非P挡位=" + gearName(gear) + "（熄火/通电期挂不上非P挡）");
+        }
+
+        int ign = getIgnitionState();
+        if (ign == IGN_OFF || ign == IGN_ACC) {
+            // 熄火或仅通电：底盘挡位报文全部是轮询心跳或占位值，严禁触发任何换挡动作与语音。
+            // 熄火停在 P 挡时仅静默维持 P 挡基准，绝不重建基准、绝不对轮询心跳发声。
+            // 每次拒绝的完整判据写进 diag（不受模块开关过滤），实车日志可直接读出拒绝原因。
+            if (gear == 5 || gear == 21) {
+                gearStateMachine.syncBaselineSilently(5);
+                // 【降噪 398233/849288 实测】熄火/通电时底盘约每 3 秒轮询一次 P 挡，
+                // 曾实测 30 条内容完全相同的行占助手日志 15%。只降噪：基准同步一字未改，
+                // 仅让内容完全相同的日志不再重复打。
+                String syncLine = "【挡位静默同步】非点火态收到 P 挡，基准已同步"
+                        + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
+                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte;
+                if (!syncLine.equals(lastGearSilentSyncLogLine)) {
+                    lastGearSilentSyncLogLine = syncLine;
+                    AppLogger.diag("挡位与模式", syncLine);
+                }
+            } else {
+                AppLogger.diag("挡位与模式", "【挡位被点火关丢弃】非点火态收到挡位=" + gearName(gear) + "(raw=" + gear + ")"
+                        + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
+                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte
+                        + " | 基准挡位=" + lastGearPos);
             }
             return;
         }
@@ -2265,16 +2426,25 @@ public class VehicleAutomationService extends Service {
                 app.onepve.geelyconsole.utils.KeySignalRecorder.CH_GEAR,
                 "挡位=" + gearName(gear) + "(raw=" + gear + ")");
 
-        if (gear == 5) {
+        if (gear == 5 || gear == 21) {
             currentSpeedKmH = 0; // 挂入 P 挡驻车时车速立即强制归零，防止残留蠕行车速外溢
-            snapshotFuelStateOnStop("挂入P挡驻车");
-            // 挂入 P 挡驻车：若主驾车门当前已处于开启状态，协同重置行程
-            if (currentDoorFL == 1) {
-                resetTripSpeedAutoplay("挂入P挡且主驾门已开启");
-            } else {
-                // 停车挂入 P 挡停稳，重置单次行程自启锁，方便下次起步重新自启
-                resetTripSpeedAutoplay("挂入P挡驻车停稳");
+            // 【实车日志 377465 修正】挡位心跳会周期性重入本分支，
+            // 原实现每帧都跑快照与行程重置，实测驻车期间每 3 秒刷一条「单次行程重置」，
+            // 守护日志被单条消息刷屏。改为只在「刚挂入 P 挡」那一帧执行一次。
+            if (!isParkedResetDone) {
+                isParkedResetDone = true;
+                snapshotFuelStateOnStop("挂入P挡驻车");
+                // 挂入 P 挡驻车：若主驾车门当前已处于开启状态，协同重置行程
+                if (currentDoorFL == 1) {
+                    resetTripSpeedAutoplay("挂入P挡且主驾门已开启");
+                } else {
+                    // 停车挂入 P 挡停稳，重置单次行程自启锁，方便下次起步重新自启
+                    resetTripSpeedAutoplay("挂入P挡驻车停稳");
+                }
             }
+        } else {
+            // 离开 P 挡：解除一次性锁，下次再挂 P 挡时才重新执行
+            isParkedResetDone = false;
         }
 
         // D挡起步联动 360 严格单次跃变状态机：切入D挡仅触发1次，锁死不循环调起；切出D挡重新武装
@@ -2301,15 +2471,24 @@ public class VehicleAutomationService extends Service {
      * 熄火下电、钥匙关/ACC(熄火只开车机听歌)、驻车未启动等状态下，物理旋钮被吉利底层锁定，任何日志均为假信号，绝对静默！
      */
     private boolean isDrivingModeAllowed() {
-        if (lastPowerMode == 0) return false;
-        if (lastKeyState == 0 || lastKeyState == 1) return false; // 0=关, 1=ACC (熄火只开车机听歌)
-        if (lastEngineState == 0 && currentSpeedKmH == 0 && lastGearPos == 5) return false; // 发动机明确停止且零车速且在P挡
-        if (currentSpeedKmH > 0) return true; // 行驶中，必然处于运转工况
-        if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂入行车挡位(D/N/R)，必然处于驾驶工况(消除等红灯自动启停哑巴窗口)
-        if (latestBatteryVoltage >= 13.0f) return true; // 发电机在充电，引擎必转（与isEngineRunning阈值统一）
-        if (lastEngineState == 3 || lastEngineState == 2) return true; // 发动机明确处于运行状态
-        if (lastPowerMode == 1 && (lastKeyState == 2 || lastKeyState == 3)) return true; // 整车处于 ON/START 行车就绪状态（消除初始冷启动电压爬升期的哑巴窗口）
-        // 蓄电池自然静置电压 (<13.0V) 且零车速且在P挡：属于熄火未点火驻车状态，旋钮无法切换模式，一律静默
+        // 【实车日志 114268/114812 重大修正】
+        // 原实现多条旁证（电压>=13V、钥匙2、挂D/N/R、发动机2）都会放行，全是假信号来源：
+        // 钥匙档位 2 在「不踩刹车点亮仪表屏」时同样出现；电压判据两头误判；
+        // 熄火与通电期间 DM_FUNC_DRIVE_MODE_SELECT 照发几十次且值恒定，那是原厂轮询心跳。
+        // 通电状态下物理旋钮被底层锁定，任何模式报文都是假信号，放行就会乱报。
+        // 现改为只认发动机真源：只有发动机确实在转（怠速或行驶）才允许切换驾驶模式。
+        int ign = getIgnitionState();
+        if (ign == IGN_IDLE || ign == IGN_DRIVE) return true; // 怠速或行驶：发动机在转，旋钮可用
+        // 【实车日志 398233 · 车主拍板的保险】模式信号绝不能当点火证据：
+        // 仅凭挡位旁证（锁存等级 1）解锁时，模式语音仍保持静默，
+        // 必须拿到硬证据（车速>0 或 engineState=3，等级 2）才放行 —— 防止挡位信号万一误报时满车乱播。
+        if (ignitionLatched && ignitionLatchLevel >= 2) {
+            AppLogger.diag("挡位与模式", "【模式放行】点火锁存硬证据生效"
+                    + " | 等级=" + ignitionLatchLevel + " | 车速=" + currentSpeedKmH
+                    + " | 发动机报文=" + lastEngineState);
+            return true;
+        }
+        // 熄火或仅通电：旋钮被底层锁定，一律静默
         return false;
     }
 
@@ -2320,6 +2499,14 @@ public class VehicleAutomationService extends Service {
     private void handleDriveModeSignal(int mode) {
         if (!isDrivingModeAllowed()) {
             // 明确熄火/未启动/ACC状态：仅静默确立/跟踪当前模式基准，绝对静音，严禁清除基准导致误播
+            //
+            // 【诊断补全】实车日志曾出现连续 6 次模式确认却 0 次播报，日志里查不到拒绝原因。
+            // 现在把拒绝时的完整判据写进 diag（不受模块开关过滤），下次可直接定位
+            // 是熄火、通电，还是发动机/车速旁证未到导致的静默。
+            AppLogger.diag("挡位与模式", "【模式被点火关静默】收到模式=" + mode
+                    + " | 点火态=" + ignitionStateName(getIgnitionState())
+                    + " | 车速=" + currentSpeedKmH + " | 发动机报文=" + lastEngineState
+                    + " | 钥匙=" + lastKeyRawByte);
             if (driveModeManager != null) {
                 driveModeManager.updateDriveMode(mode, false, getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE));
             }
@@ -2489,6 +2676,7 @@ public class VehicleAutomationService extends Service {
         if (rawLine.toLowerCase().contains("info_id_vpowerinfo_key_state") || (rawLine.toLowerCase().contains("key_state") && (rawLine.toLowerCase().contains("power") || rawLine.toLowerCase().contains("peps")))) {
             int prevKey = lastKeyState;
             lastKeyState = val;
+            lastKeyRawByte = val; // 钥匙位留证（0=OFF 1=ACC 2=ON），诊断日志与挡位拒绝原因共用
             // 关键信号取证：钥匙位跃变（ACC/ON/OFF 是上下电判定的独立真源）
             if (prevKey != val) {
                 app.onepve.geelyconsole.utils.KeySignalRecorder.record(
@@ -2496,23 +2684,44 @@ public class VehicleAutomationService extends Service {
                         "钥匙位=" + (val == 0 ? "OFF" : val == 1 ? "ACC" : val == 2 ? "ON" : String.valueOf(val))
                         + "(原" + prevKey + ") 电源模式=" + lastPowerMode);
             }
+            // 【点火四态跃迁留证（钥匙位侧）】钥匙档位变化时发动机报文不一定同时到达，
+            // 这里补一条四态跃迁，保证「熄火 <-> 通电」这类不涉及发动机的切换也能在日志里看到。
+            int ignKey = getIgnitionState();
+            if (ignKey != lastIgnitionState) {
+                AppLogger.i("电源状态", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignKey)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignKey;
+            }
             if (val == 2) {
-                lastPowerMode = 1; // 钥匙 ON -> 点火就绪
-                // 预设门控: KEY ON 只是就绪，不喂发动机边沿 (仅上升沿防抖触发单次预热，绝不每秒循环轰炸)
-                if (prevKey != 2) {
-                    doorStateManager.markDriverInside();
-                    doorStateManager.establishCurrentAsBaseline();
-                    AppLogger.i("电源状态", "钥匙 ON (key=2) -> 点火启动就绪 (尊重车速阈值，绝不提前起播)");
+                // 【实车日志 114268 修正】钥匙档位 2 不等于点火成功！
+                // 实测 21:24:30 钥匙档位 2 是「不踩刹车点亮仪表屏」，发动机根本没启动。
+                // 原代码在这里直接标记「点火启动就绪」并把主驾视为已上车，
+                // 会让通电状态被当成已点火，车门语音与档位语音全部错乱。
+                // 现只在发动机真源确认在转时才标记就绪，否则只记为通电。
+                if (isEngineRunning()) {
+                    lastPowerMode = 1; // 发动机确实在转 -> 点火就绪
+                    if (prevKey != 2) {
+                        doorStateManager.markDriverInside();
+                        doorStateManager.establishCurrentAsBaseline();
+                        AppLogger.i("电源状态", "钥匙 ON 且发动机在转 (key=" + lastKeyRawByte
+                                + " engineState=" + lastEngineRaw + ") -> 点火就绪");
+                    }
+                } else {
+                    // 仅通电：车机与仪表屏亮，发动机未启动。绝不标记主驾已上车。
+                    AppLogger.i("电源状态", "钥匙 ON 但发动机未启动 (key=" + lastKeyRawByte
+                            + " engineState=" + lastEngineRaw + ") -> 仅通电，未点火");
                 }
             } else if (val == 0) {
                 if (prevKey != 0) {
-                    // 仅在由非0状态变为0（状态跃变）时处理下电，彻底抑制行车中反复收到 key=0 释放报文的刷屏
-                    if (currentSpeedKmH == 0 || (gearStateMachine != null && gearStateMachine.getGear() == 5)) {
+                    // 仅在由非0状态变为0（状态跃变）时处理下电，彻底抑制行车中反复收到 key=0 释放报文的刷屏；
+                    // 车速与挡位仅用于排除行车中误收 OFF 释放报文，电压不再是熄火判据。
+                    if (currentSpeedKmH == 0 || (gearStateMachine != null && (gearStateMachine.getGear() == 5 || gearStateMachine.getGear() == 21))) {
                         lastPowerMode = 0;
-                        AppLogger.i("电源与系统", "检测到钥匙 OFF (key=0)，确认下电熄火");
-                        resetAllStateMachines();
-                    } else if (latestBatteryVoltage < 13.0f) {
-                        lastPowerMode = 0;
+                        // 明确熄火必须解除点火锁存，否则熄火后语音锁仍是开的，通电/熄火期间会误播。
+                        clearIgnitionLatch("钥匙OFF 确认熄火");
+                        AppLogger.i("电源状态", "检测到钥匙 OFF (key=0)，确认下电熄火");
                         resetAllStateMachines();
                     }
                 }
@@ -2522,12 +2731,28 @@ public class VehicleAutomationService extends Service {
         if (rawLine.toLowerCase().contains("engine_state") || rawLine.toLowerCase().contains("info_id_vpowerinfo_engine_state")) {
             int prevEngine = lastEngineState;
             lastEngineState = val;
+            lastEngineRaw = val; // 发动机报文原始值留证（0=停转 1=启动中 2=停止中 3=运行）
             // 关键信号取证：发动机启停跃变（自动启停与真熄火必须分得清）
             if (prevEngine != val) {
                 app.onepve.geelyconsole.utils.KeySignalRecorder.record(
                         app.onepve.geelyconsole.utils.KeySignalRecorder.CH_POWER,
                         "发动机=" + (val == 0 ? "停止" : val == 1 ? "启动中" : val == 2 ? "停止中" : val == 3 ? "运行" : String.valueOf(val))
                         + "(原" + prevEngine + ") 电源模式=" + lastPowerMode + " 车速=" + currentSpeedKmH);
+            }
+            if (val == 3 && prevEngine != 3) {
+                AppLogger.i("电源状态", "发动机运转确认 (engineState=" + lastEngineRaw + ")");
+            } else if (val == 0 && prevEngine == 3) {
+                AppLogger.i("电源状态", "发动机停转 (engineState=" + lastEngineRaw + ")");
+            }
+            // 【点火四态跃迁留证（发动机侧）】每次状态真正改变才写一条，
+            // 日志里能直接看出「通电未点火」与「点火成功怠速」的区别。
+            int ignAfter = getIgnitionState();
+            if (ignAfter != lastIgnitionState) {
+                AppLogger.i("电源状态", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignAfter)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignAfter;
             }
             if (val == 3) {
                 lastPowerMode = 1;
@@ -2786,7 +3011,14 @@ public class VehicleAutomationService extends Service {
             } catch (Throwable ignored) {}
 
             FuelManager.saveLastFuelState(this, currentRemainingOilLiters, currentTotalOdoKm);
-            AppLogger.i("加油基准", "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: " + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km");
+            // 【降噪】车速报文持续推送，停车时每 1~2 秒就会走到这里一次，日志会被内容完全相同的
+            // 快照行刷屏。只降噪：存盘逻辑（上一行）一字未改，照旧每次落盘，仅让内容完全相同的日志不再重复打。
+            String fuelLine = "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: "
+                    + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km";
+            if (!fuelLine.equals(lastFuelSnapshotLogLine)) {
+                lastFuelSnapshotLogLine = fuelLine;
+                AppLogger.i("加油基准", fuelLine);
+            }
         }
     }
 

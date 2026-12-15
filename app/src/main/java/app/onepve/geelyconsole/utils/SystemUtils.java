@@ -1222,6 +1222,66 @@ public class SystemUtils {
     private static final java.util.regex.Pattern PATTERN_ADDRESS = java.util.regex.Pattern.compile("(?i)(address|geofullAddress|formatedAddress|poiName)\\s*[:=]\\s*['\"][^'\"]*['\"]");
     private static final java.util.regex.Pattern PATTERN_XDSN = java.util.regex.Pattern.compile("(?i)(getXDSN|deviceID|XDSN)\\s*[:=]\\s*([A-Za-z0-9_]{4})[A-Za-z0-9_]{4,}([A-Za-z0-9_]{4})");
 
+    // ⑤ 亿咖通硬件唯一码 IHUID（本车日志实测 57 处裸奔：getIHUID: … 50 处 / ihuId=… 2 处 /
+    //    MQTT 广播名与 X-CLIENT-ID 里的裸值 5 处），能直接定位到具体一台车机，与 VIN 同级敏感；
+    //    旧版脱敏只覆盖 VIN 与埋点设备号，完全没管它。注意不能加 \b 锚点：getIHUID 前接字母会被吃掉
+    private static final java.util.regex.Pattern PATTERN_IHUID = java.util.regex.Pattern.compile(
+            "(?i)(ihu_?id\\s*[:=]\\s*['\"]?)([A-Za-z0-9_\\-]{8,})");
+
+    // IHUID 真实值惰性缓存：裸值没有任何关键字可抓，只能按值全文抹除
+    private static volatile String CACHED_IHUID;
+    private static volatile boolean IHUID_LOADED;
+
+    private static String cachedIhuId() {
+        if (!IHUID_LOADED) {
+            synchronized (SystemUtils.class) {
+                if (!IHUID_LOADED) {
+                    String v = getSystemProp("ro.ecarx.ihuid", "");
+                    if (v.isEmpty() || isDummyVinOrSn(v)) v = getSystemProp("persist.sys.ecarx.ihuid", "");
+                    if (v.isEmpty() || isDummyVinOrSn(v)) v = "";
+                    if (!v.isEmpty()) {
+                        String cleanIhuid = v.replaceAll("[^a-zA-Z0-9_\\-]", "");
+                        v = cleanIhuid.length() >= 8 ? cleanIhuid : "";
+                    }
+                    CACHED_IHUID = v != null ? v : "";
+                    IHUID_LOADED = true;
+                }
+            }
+        }
+        return CACHED_IHUID != null ? CACHED_IHUID : "";
+    }
+
+    /**
+     * 读完整车架号（17 位）。只有真实完整 VIN 才算数：
+     * 云备份用它认车，读不到就禁用云备份，绝不用硬件码、芯片序列号顶替——
+     * 否则两台不同车会算出同一个云端地址、互相覆盖备份。
+     */
+    public static String getFullVin(Context context) {
+        String vin = getSystemProp("ro.ecarx.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("persist.sys.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("ro.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("persist.sys.ecarx.vin", "");
+        if (!isRealVin(vin)) {
+            try {
+                Class<?> devClass = Class.forName("com.ecarx.xui.adaptapi.device.Device");
+                Object devObj = devClass.getMethod("create", Context.class).invoke(null, context);
+                if (devObj != null) {
+                    Object res = devObj.getClass().getMethod("getVin").invoke(devObj);
+                    if (res instanceof String && isRealVin((String) res)) vin = (String) res;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return isRealVin(vin) ? vin.trim().toUpperCase(java.util.Locale.US) : "";
+    }
+
+    /** 是否为真实完整车架号：17 位、只用 VIN 合法字符（不含 I/O/Q）、且不是出厂占位符 */
+    private static boolean isRealVin(String v) {
+        if (v == null) return false;
+        String s = v.trim().toUpperCase(java.util.Locale.US);
+        if (isDummyVinOrSn(s)) return false;
+        return s.matches("^[A-HJ-NPR-Z0-9]{17}$");
+    }
+
     // 噪音特征过滤：排除 Wi-Fi 扫描、蓝牙 BLE 嗅探、360 逐帧渲染、声卡 20ms 死循环轮询、UI 掉帧、GC、系统压制等纯噪音
     private static final String[] NOISE_PATTERNS = {
         // 1. 无线 Wi-Fi 扫描与驱动心跳
@@ -1386,6 +1446,15 @@ public class SystemUtils {
                 || clean.contains("XDSN") || clean.contains("xdsn")) {
             clean = PATTERN_DEVICE_FINGERPRINT.matcher(clean).replaceAll("$1[REDACTED_DEVICE_ID]");
             clean = PATTERN_XDSN.matcher(clean).replaceAll("$1:$2****$3");
+        }
+        // 硬件唯一码 IHUID 脱敏（能定位到具体一台车机，与 VIN 同级敏感）
+        if (clean.contains("ihu") || clean.contains("IHU") || clean.contains("Ihu")) {
+            clean = PATTERN_IHUID.matcher(clean).replaceAll("$1[REDACTED_IHUID]");
+        }
+        // 裸值兜底：MQTT 广播名 / X-CLIENT-ID 这类写法没有 ihuId 关键字，只能按真实值全文抹除
+        String ihuid = cachedIhuId();
+        if (!ihuid.isEmpty() && clean.contains(ihuid)) {
+            clean = clean.replace(ihuid, "[REDACTED_IHUID]");
         }
         // MAC 物理地址脱敏（蓝牙/Wi-Fi 网卡地址可用于设备定位）
         if (clean.contains(":")) {
