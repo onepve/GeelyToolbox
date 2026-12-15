@@ -167,36 +167,40 @@ public class DoorStateManager {
 
         // 2. 主驾驶门 (FL) 独立状态判定
         if (fl >= 0 && fl != currentFL && (now - lastTimeFL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastFL = now - lastTimeFL;
             lastTimeFL = now;
             changed = true;
-            AppLogger.i("车门状态", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + (now - lastTimeFL) + "ms");
+            AppLogger.i("车门状态", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + sinceLastFL + "ms");
             handleDoorTransition("FL", "主驾", fl, currentFL, universalMode, voiceMasterSwitch, prefs);
             currentFL = fl;
         }
 
         // 3. 副驾驶门 (FR) 独立状态判定
         if (fr >= 0 && fr != currentFR && (now - lastTimeFR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastFR = now - lastTimeFR;
             lastTimeFR = now;
             changed = true;
-            AppLogger.i("车门状态", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + (now - lastTimeFR) + "ms");
+            AppLogger.i("车门状态", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + sinceLastFR + "ms");
             handleDoorTransition("FR", "副驾", fr, currentFR, universalMode, voiceMasterSwitch, prefs);
             currentFR = fr;
         }
 
         // 4. 左后座门 (RL) 独立状态判定
         if (rl >= 0 && rl != currentRL && (now - lastTimeRL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastRL = now - lastTimeRL;
             lastTimeRL = now;
             changed = true;
-            AppLogger.i("车门状态", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + (now - lastTimeRL) + "ms");
+            AppLogger.i("车门状态", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + sinceLastRL + "ms");
             handleDoorTransition("RL", "左后", rl, currentRL, universalMode, voiceMasterSwitch, prefs);
             currentRL = rl;
         }
 
         // 5. 右后座门 (RR) 独立状态判定
         if (rr >= 0 && rr != currentRR && (now - lastTimeRR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastRR = now - lastTimeRR;
             lastTimeRR = now;
             changed = true;
-            AppLogger.i("车门状态", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + (now - lastTimeRR) + "ms");
+            AppLogger.i("车门状态", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + sinceLastRR + "ms");
             handleDoorTransition("RR", "右后", rr, currentRR, universalMode, voiceMasterSwitch, prefs);
             currentRR = rr;
         }
@@ -212,18 +216,25 @@ public class DoorStateManager {
     private void handleDoorTransition(String doorCode, String doorName, int newSts, int oldSts, boolean universalMode, boolean voiceMasterSwitch, SharedPreferences prefs) {
         long now = System.currentTimeMillis();
 
-        // 瞬间打断当前旧声音，实现干脆立断秒响应
-        if (voicePlayer != null) {
-            voicePlayer.stopCurrentVoice();
-        }
-
         String voiceKey = doorCode + "_" + newSts;
         Long last = lastVoiceTime.get(voiceKey);
         if (last != null && (now - last) < DOOR_VOICE_DEBOUNCE_MS) {
             AppLogger.i("车门状态", "同门同动作 1.5s 内重复触发，已抑制: " + doorName + (newSts == 1 ? "开" : "关"));
             return;
         }
+
+        // 确认本门要出声了，才掐掉上一句旧门语音 —— 手拨即静，干脆立断
+        if (voicePlayer != null) {
+            voicePlayer.stopCurrentVoice();
+        }
         lastVoiceTime.put(voiceKey, now);
+
+        // 组闸门：只做拦截，绝不回写子项。车主关掉整组后，每个子项的设置值原封不动，
+        // 重新打开即恢复原样（与 GearStateMachine 的 voice_gate_gear 同一套语义）。
+        // 极简合并模式读 voice_gate_door_universal，分门模式读该门自己的闸门。
+        boolean groupGate = universalMode
+                ? PrefUtils.getBoolean(prefs, "voice_gate_door_universal", true)
+                : PrefUtils.getBoolean(prefs, "voice_gate_door_" + doorCode.toLowerCase(), true);
 
         // 1. 行车中门开判定 (挂入前进挡、倒车挡或车速大于0) -> 最高优先级紧急报警
         boolean isDriving = (VehicleAutomationService.lastGearPos == 2 || VehicleAutomationService.lastGearPos == 4 || VehicleAutomationService.currentSpeedKmH > 0);
@@ -240,13 +251,13 @@ public class DoorStateManager {
             AppLogger.i("车门状态", doorName + "车门已打开 | 即将触发迎宾音");
 
             if (universalMode) {
-                boolean enableOpen = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_open", true);
+                boolean enableOpen = groupGate && PrefUtils.getBoolean(prefs, "voice_enable_door_universal_open", true);
                 if (voiceMasterSwitch && enableOpen && voicePlayer != null) {
                     voicePlayer.play("door_open.mp3", "车门已打开");
                 }
             } else {
                 String openKey = "voice_enable_door_" + doorCode.toLowerCase();
-                boolean enableOpen = PrefUtils.getBoolean(prefs, openKey, true);
+                boolean enableOpen = groupGate && PrefUtils.getBoolean(prefs, openKey, true);
                 if (voiceMasterSwitch && enableOpen && voicePlayer != null) {
                     // v1.8.32.13：分门语音统一成「<位置>车门已打开」的固定句，
                     // 与音频文件台词逐字一致，副驾不再播「欢迎乘车」这种带感情色彩的多余描述。
@@ -269,14 +280,14 @@ public class DoorStateManager {
             AppLogger.i("车门状态", doorName + "车门已关闭");
 
             if (universalMode) {
-                boolean enableClose = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_close", true);
+                boolean enableClose = groupGate && PrefUtils.getBoolean(prefs, "voice_enable_door_universal_close", true);
                 if (voiceMasterSwitch && enableClose && voicePlayer != null) {
                     voicePlayer.play("door_close.mp3", "车门已关好");
                 }
             } else {
                 // 独立分门模式
                 String closeKey = "voice_enable_door_" + doorCode.toLowerCase() + "_close";
-                boolean enableClose = PrefUtils.getBoolean(prefs, closeKey, true);
+                boolean enableClose = groupGate && PrefUtils.getBoolean(prefs, closeKey, true);
                 if (voiceMasterSwitch && enableClose && voicePlayer != null) {
                     // v1.8.32.13：与开门句对称，统一成「<位置>车门已关闭」。
                     String soundFile = "door_fl_close.mp3";

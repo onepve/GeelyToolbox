@@ -103,6 +103,13 @@ public class VehicleVoicePlayer {
     private MediaPlayer currentMediaPlayer = null;
     private final Object playerLock = new Object();
     private final java.util.concurrent.atomic.AtomicInteger playSessionId = new java.util.concurrent.atomic.AtomicInteger(0);
+    // 物理掐断时刻 (单调时钟毫秒) 与抢占静音间隙。
+    // 【2026-12-09 实车日志 722815 修正】原抢占路径是 stop() 紧接 begin()，中间 0ms：
+    // 车机音频底层从 stop() 到功放真正静音有几十毫秒延迟，新一句在这个空档里已经起来，
+    // 两句叠音 —— 这就是车主说的「快速操作时互相抢」。实测快速段起播延迟 30~155ms 剧烈抖动
+    // (正常段稳定在 21~48ms)，正是抢占叠音的表现。现在新播报起声前强制让出 60ms 静音间隙。
+    private volatile long lastHardStopAtMs = 0L;
+    private static final long PREEMPT_GAP_MS = 60L;
     private Object activeFocusRequest = null;
     private Runnable focusReleaseRunnable = null;
 
@@ -233,7 +240,14 @@ public class VehicleVoicePlayer {
                         public boolean isExternalAudioActive() {
                             return externalDetector.shouldBlockNormalVoice();
                         }
-                    }, MONOTONIC_CLOCK, null);
+                    }, MONOTONIC_CLOCK, new VoiceArbiter.Listener() {
+                        @Override
+                        public void onEvent(String event) {
+                            // 走 diag()：不受领域开关管控，只进系统 logcat（all.log 天然包含），
+                            // 排查「换挡/模式无声」时仲裁事件不会因开关关闭而一条不剩。
+                            AppLogger.diag("语音仲裁", event);
+                        }
+                    });
                     arbiter = a;
                 }
             }
@@ -441,6 +455,9 @@ public class VehicleVoicePlayer {
      * 立即物理停止当前播报 (引擎层)。仲裁代数推进由 VoiceArbiter 负责。
      */
     private void hardStopPlayback() {
+        // 记录物理掐断时刻：新播报起声前必须让出 PREEMPT_GAP_MS 静音间隙，
+        // 否则 stop() 到功放真正静音有几十毫秒延迟，新一句已经起来 —— 两句叠音。
+        lastHardStopAtMs = android.os.SystemClock.elapsedRealtime();
         playSessionId.incrementAndGet();
         if (focusReleaseRunnable != null) {
             mainHandler.removeCallbacks(focusReleaseRunnable);
@@ -806,15 +823,23 @@ public class VehicleVoicePlayer {
     }
 
     public void play(final String voiceFileName, final String fallbackText, final int priority) {
+        // 播报入口必留一条：用 diag() 不受领域开关过滤，只进系统 logcat（all.log 天然包含）。
+        AppLogger.diag("语音仲裁", "play-enter " + voiceFileName + " p" + priority);
+
         // 核心优先判定：座舱车身语音播报总开关 (voice_master_switch)
         try {
             SharedPreferences prefs = PrefUtils.getAppPreferences(context);
             boolean masterSwitch = prefs.getBoolean("voice_master_switch", true);
             if (!masterSwitch) {
+                AppLogger.diag("语音仲裁", "play-drop-master-off " + voiceFileName);
                 Log.i(TAG, "Voice master switch is OFF, dropping audio: " + voiceFileName);
                 return;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            // 原来 catch (Exception ignored) 把异常整个吞掉：读偏好失败时既不播也不留痕，
+            // 表现就是「确认切换了却一声不响」。现在至少留一条。
+            AppLogger.diag("语音仲裁", "play-prefs-error " + voiceFileName + " " + e);
+        }
 
         final VoiceArbiter a = getArbiter();
         final VoiceArbiter.Request req = new VoiceArbiter.Request(voiceFileName, fallbackText, priority, MONOTONIC_CLOCK.now());
@@ -1030,7 +1055,16 @@ public class VehicleVoicePlayer {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                if (playSessionId.get() != sessionId) return;
+                // 【2026-12-09 实车日志 722815 修正】原实现三处会话过期都是裸 return：
+                // 提交了播报却被快速换挡掐掉时，声音一个字不出、日志零痕迹、仲裁器通道也可能悬空，
+                // 实测 08:17:17.441 的 gear_d.mp3 就是这样凭空消失的，排查时完全无从下手。
+                // 现在统一写明原因并归还仲裁通道，不再静默蒸发。
+                if (playSessionId.get() != sessionId) {
+                    Log.w(TAG, "播报已作废(会话被新请求顶替，尚未开声): " + file.getName());
+                    AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=被更新的播报顶替");
+                    notifyArbiterFinishedIfCurrent(arbiterGen);
+                    return;
+                }
 
                 // 硬件平台解耦契约：若当前车型声明 DIRECT_SOFT_ONLY（如帝豪L等被厂商裁除系统软解组件），直接走 JLayer 纯软解
                 boolean directSoft = false;
@@ -1055,6 +1089,9 @@ public class VehicleVoicePlayer {
                         if (playSessionId.get() != sessionId) {
                             try { mp.release(); } catch (Exception ignored) {}
                             abandonAudioFocus();
+                            Log.w(TAG, "播报已作废(播放器建好后被顶替): " + file.getName());
+                            AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=播放器建好后被更新的播报顶替");
+                            notifyArbiterFinishedIfCurrent(arbiterGen);
                             return;
                         }
                         currentMediaPlayer = mp;
@@ -1073,6 +1110,9 @@ public class VehicleVoicePlayer {
                             if (currentMediaPlayer == mp) currentMediaPlayer = null;
                         }
                         abandonAudioFocus();
+                        Log.w(TAG, "播报已作废(准备完成时被顶替): " + file.getName());
+                        AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=音频准备完成时被更新的播报顶替");
+                        notifyArbiterFinishedIfCurrent(arbiterGen);
                         return;
                     }
                     mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
@@ -1118,6 +1158,28 @@ public class VehicleVoicePlayer {
                             mp.setPlaybackParams(params);
                         }
                     } catch (Exception ignored) {}
+                    // 抢占静音间隙：距上次物理掐断不足 PREEMPT_GAP_MS 就先等一等，
+                    // 让功放把上一句的尾音彻底放完再起新句，杜绝两句叠音。
+                    // 等待期间若会话已被顶替，立即作废，绝不出声。
+                    long sinceStop = android.os.SystemClock.elapsedRealtime() - lastHardStopAtMs;
+                    if (lastHardStopAtMs > 0 && sinceStop < PREEMPT_GAP_MS) {
+                        long waitMs = PREEMPT_GAP_MS - sinceStop;
+                        try {
+                            Thread.sleep(waitMs);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                        }
+                        if (playSessionId.get() != sessionId) {
+                            try { mp.release(); } catch (Exception ignored) {}
+                            synchronized (playerLock) {
+                                if (currentMediaPlayer == mp) currentMediaPlayer = null;
+                            }
+                            abandonAudioFocus();
+                            AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=静音间隙等待期间被更新的播报顶替");
+                            notifyArbiterFinishedIfCurrent(arbiterGen);
+                            return;
+                        }
+                    }
                     mp.start();
                     notifyArbiterStarted(arbiterGen);
                     AppLogger.i("语音播报", "真实音频起播 | 文件=" + file.getName());

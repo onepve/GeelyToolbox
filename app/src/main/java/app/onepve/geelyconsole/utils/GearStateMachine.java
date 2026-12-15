@@ -9,11 +9,25 @@ import app.onepve.geelyconsole.services.VehicleAutomationService;
 
 /**
  * 车辆换挡独立状态机 (GearStateMachine)
- * 纯粹聚焦于 TCU / MCU 物理挡位信号，内置有人感知状态机（P挡静默，换出激活，换回静默）
- * 
- * 权威输入源:
- * 1. MCULog:GearPosition: x (2=D, 3=N, 4=R, 5=P, 6/7=S) 毫秒直出
- * 2. VehId=Vehicle_Gear value=0x0x 容灾
+ * 纯粹聚焦于 AVM 物理挡位信号，播报采用「P 挡静默，换出激活，换回播报」策略
+ *
+ * 权威输入源 (唯一真源):
+ * VehId=Vehicle_Gear value=0xNN (CAN 报文，低 4 位=物理挡位 2=D, 3=N, 4=R, 5=P, 6/7=S)
+ *
+ * 【2026-12-07 更正】原注释声明的「MCULog:GearPosition: x 毫秒直出」在实车日志中并不存在
+ * （三份实车包 grep MCULog 共命中 0 条挡位行，仓库内也零解析路径），属误导性死注释，已删除。
+ * 挡位只有 VehId=Vehicle_Gear 一条来源，请勿再向本文件添加第二信号源注释。
+ *
+ * 【2026-12-15 日志 358742 补充】VehicleAutomationService 在快速通道里另补了一路
+ * 车机 VehicleManager/InteractiveServiceImpl 的 onDrivingStatusChanged driveMode:X档 作为补充信源
+ * （实车 14 次换挡 14 次全报、3~120ms 到手；Vehicle_Gear 快速连拨时会缺帧且晚到 1~4 秒）。
+ * 该解析与旧帧拦截都在 VehicleAutomationService 完成，本状态机仍只吃 gear 整数，不关心来源。
+ *
+ * 【L4 更正】原类注释声称本类内置「有人感知状态机」，并把 isGearVoiceArmed 描述成播报开关。
+ * 实测该字段只被赋值与打日志，从未参与任何播报判定；P 挡播报的真实判据是防抖任务内
+ * 「从非 P 挡切回 P 挡(prevGear != 5)」。本字段保留为诊断留痕（门禁契约要求 updateGear 内含该标记），
+ * 但注释不再声称它控制播报，避免误导后续维护者以为改它能静音。
+ * 若将来真要接入判定，必须先用实车验证 P->D 直挂场景不会因此变哑巴。
  */
 public class GearStateMachine {
     private static final String TAG = "GearStateMachine";
@@ -28,11 +42,21 @@ public class GearStateMachine {
     private GearStateListener listener;
 
     private int lastGearPos = -1;
-    private int isGearVoiceArmed = 0; // 0=P挡静默休眠态, 1=车主激活态
+    private int isGearVoiceArmed = 0; // 0=P挡静默休眠态, 1=车主激活态。【L4 更正】本字段目前只做诊断留痕，不参与播报判定，见类注释
     private long bootInitTimeMs = System.currentTimeMillis(); // 开机/重置时间戳，用于冷启动自检毛刺吸收
     private Runnable pendingGearTask = null;
     private int pendingTargetGear = -1; // 防抖期目标挡位：同目标心跳不重置计时器
-    private static final long GEAR_DEBOUNCE_MS = 120; // 换挡微窗口消抖 (120ms 瞬态收敛，快速拨挡过滤中间过渡态，避免破音掐断)
+    // 换挡稳定收敛窗口：物理挡位必须连续稳定满 120ms 才算「确认跃变」并播报。
+    // 【2026-12-09 实车日志 722815 实测回放定值】本值曾被放宽到 300ms，实测回放后改回 120ms：
+    //   · 日志里 13ms 的 N、101ms 的 N 这类极短过渡态本就播不出来（旧代码物理挡位一变即掐声，
+    //     短命态撑不到播报），300ms 窗口对它们毫无额外收益；
+    //   · 日志里其余 N 挡都停了 660~1150ms，远超 300ms —— 实测两窗口播报序列完全相同
+    //     (各 3 次 N、共 7 条)，证明「播报错乱」的根因不是窗口太短，
+    //     而是换挡模块两处无条件掐声 (已删) 与被顶替播报零留痕 (已修)；
+    //   · 300ms 让端到端播报从最坏 206ms 涨到 386ms —— 起步场景里车已经在动声音才出，
+    //     正是车主说的「车开走了才播」。车主拍板取回 120ms。
+    // 保留 120ms 的实际作用：过滤 CAN 报文瞬态毛刺，避免单次抖动误播。
+    private static final long GEAR_DEBOUNCE_MS = 120;
 
     public static int normalizeGear(int rawGear) {
         int low = rawGear & 0x0F;
@@ -60,8 +84,10 @@ public class GearStateMachine {
             case 22: // 0x16 S挡
                 return 6;
             default:
+                // 【L3 修正】未知值原样返回 rawGear 会让首包基准与 getGear() 拿到未归一化的脏值。
+                // 这里统一返回 -1（未知），由 updateGear 的合法性检查直接拦掉，语义清晰。
                 if (low >= 2 && low <= 7) return (low == 7 ? 6 : low);
-                return rawGear;
+                return -1;
         }
     }
 
@@ -96,13 +122,29 @@ public class GearStateMachine {
         isGearVoiceArmed = 0;
         bootInitTimeMs = System.currentTimeMillis();
         if (changed) {
-            AppLogger.i("挡位状态", "熄火休眠: 换挡状态机重置归零 (armed=0, lastGear=-1)");
+            AppLogger.i("挡位与模式", "熄火休眠: 换挡状态机重置归零 (armed=0, lastGear=-1)");
         }
     }
 
     // 原始真值版挡位查询：无信号时如实返回-1，不做假设。车型适配层(IVehicleSensorAdapter)专用，各车型平台实现此方法
     public synchronized int getCurrentGear() {
         return lastGearPos;
+    }
+
+    /**
+     * 静默同步挡位缓存（专供熄火/下电期间的周期性挡位心跳使用）。
+     * 【2026-12-07 实车日志 377465 修正】熄火后底盘仍会以 500ms 轮询上报 P 挡，
+     * 此时状态机已被 resetState() 归零（lastGearPos=-1）；若走 updateGear() 会重新触发
+     * 「开机基准初始化」——熄火不是开机，基准不该重建，实测熄火后 20ms 出现幽灵基准日志。
+     * 本方法只同步缓存值，绝不写日志、绝不触发 listener、绝不动武装位。
+     */
+    public synchronized void syncBaselineSilently(int rawGear) {
+        if (rawGear <= 0) return;
+        int gear = normalizeGear(rawGear);
+        if (gear < 2 || gear > 7) return;
+        // 熄火期间保持静默：武装位恒为 0，挡位缓存只作记录，不参与任何播报判定
+        lastGearPos = gear;
+        isGearVoiceArmed = 0;
     }
 
     public synchronized void updateGear(int rawGear, final boolean voiceMasterSwitch, final SharedPreferences prefs) {
@@ -116,7 +158,7 @@ public class GearStateMachine {
             // 开机冷启动：无论首包收到的是物理 P 挡还是当前静止状态，统一静默确立基准，开机绝对不误播任何挡位声音！
             lastGearPos = (gear >= 2 && gear <= 7) ? gear : 5;
             isGearVoiceArmed = (lastGearPos == 5) ? 0 : 1;
-            AppLogger.i("挡位状态", "开机基准初始化: 确立当前基准为【" + getGearName(lastGearPos) + "】(静默建立基准，开机绝不误播，armed=" + isGearVoiceArmed + ")");
+            AppLogger.i("挡位与模式", "开机基准初始化: 确立当前基准为【" + getGearName(lastGearPos) + "】(静默建立基准，开机绝不误播，armed=" + isGearVoiceArmed + ")");
             if (listener != null) {
                 listener.onGearChanged(lastGearPos);
             }
@@ -131,15 +173,9 @@ public class GearStateMachine {
                 mainHandler.removeCallbacks(pendingGearTask);
                 pendingGearTask = null;
                 pendingTargetGear = -1;
-                AppLogger.i("挡位状态", "瞬态自检毛刺已吸收: 挡位已恢复为当前稳定挡位 " + getGearName(lastGearPos) + "，撤销未到期防抖任务");
+                AppLogger.i("挡位与模式", "瞬态自检毛刺已吸收: 挡位已恢复为当前稳定挡位 " + getGearName(lastGearPos) + "，撤销未到期防抖任务");
             }
             return;
-        }
-
-        // 核心铁律：一旦物理挡位发生跃变，第一毫秒立即掐灭上一段旧语音！
-        // 彻底解决从倒挡切回空挡时，倒挡声音仍在播放或排队延迟播报的问题，手拨即静、立竿见影
-        if (voicePlayer != null) {
-            voicePlayer.stopCurrentVoice();
         }
 
         // 防抖核心铁律：同目标挡位的 CAN 心跳直接忽略，绝不重置计时器
@@ -147,6 +183,15 @@ public class GearStateMachine {
         if (gear == pendingTargetGear && pendingGearTask != null) {
             return; // 同目标，让已投递的防抖任务自然到期
         }
+
+        // 【2026-12-09 实车日志 722815 修正】此处原有的「物理挡位一变就立刻掐灭全场语音」已删除。
+        // 实测这就是快速换挡丢声的元凶：08:17:17.419 已确认 N→D 并提交播放 gear_d.mp3，
+        // 08:17:17.456 物理挡位闪过 N（只停了 13ms 的过渡态），这一行立刻把还在准备中的
+        // gear_d 掐掉，播放线程发现会话已过期直接 return —— 一声响都没出，且日志零痕迹。
+        // 中间过渡挡位根本不该有掐声权：它随时可能被防抖吸收，掐了却不播，纯属白白牺牲别人。
+        // 现在只保留「确认跃变后、真正开声前」那一次掐声（见下方防抖任务内），
+        // 过渡态一律不掐 —— 快速连拨时旧挡位声音最多多留 300ms，换来「只播最终稳定挡位、绝不丢声」。
+
         // 目标挡位变了（如快速连切 P->N->D），才取消旧任务重新计时
         if (pendingGearTask != null) {
             mainHandler.removeCallbacks(pendingGearTask);
@@ -163,21 +208,24 @@ public class GearStateMachine {
                     pendingTargetGear = -1;
                     if (gear == lastGearPos) return;
 
-                    AppLogger.i("挡位状态", "挡位确认跃变: " + getGearName(lastGearPos) + " -> " + getGearName(gear) + ", armed=" + isGearVoiceArmed);
+                    AppLogger.i("挡位与模式", "挡位确认跃变: " + getGearName(lastGearPos) + " -> " + getGearName(gear) + ", armed=" + isGearVoiceArmed);
 
                     // 1. 换出 P 挡真正进入行车/运行挡 (D挡2, N挡3, R挡4, S挡6/7)，才允许武装状态机
                     if (gear == 2 || gear == 3 || gear == 4 || gear == 6 || gear == 7) {
                         isGearVoiceArmed = 1;
                     }
 
-                    // 2. 播报判定 (干脆利落短句，强制瞬发顶掉任何旧语音，绝不排队延时)
+                    // 2. 播报判定 (干脆利落短句，绝不排队延时)
                     // 组闸门：车主关掉「换挡播报」整组时，本组一律不播，
                     // 但每个挡位各自的设置值原封不动保留，重新打开即恢复。
+                    // 【2026-12-09 修正】此处原有的无条件 stopCurrentVoice() 已删除，两个原因：
+                    //   ① 它会把正在播的更高优先级语音一并掐掉；删掉后由仲裁器按优先级裁决，
+                    //      高优先级照常压制换挡（2026-12-09 起最高级为 P1，P0 档位已拔除）。
+                    //   ② 它发生在「确认要播」之前：若该挡位语音被车主单独关掉，掐了却不播，
+                    //      表现为「没换挡，声音莫名断了」。现在只有真要出声才提交给仲裁器，
+                    //      抢占由仲裁器完成（P1 打断 P2/P3、同级 P1 只留最新）。
                     boolean gearGate = prefs.getBoolean("voice_gate_gear", true);
                     if (voiceMasterSwitch && gearGate) {
-                        if (voicePlayer != null) {
-                            voicePlayer.stopCurrentVoice();
-                        }
                         boolean enableD = prefs.contains("voice_enable_gear_d") ? prefs.getBoolean("voice_enable_gear_d", true) : prefs.getBoolean("enable_gear_d", true);
                         boolean enableR = prefs.contains("voice_enable_gear_r") ? prefs.getBoolean("voice_enable_gear_r", true) : prefs.getBoolean("enable_gear_r", true);
                         boolean enableN = prefs.contains("voice_enable_gear_n") ? prefs.getBoolean("voice_enable_gear_n", true) : prefs.getBoolean("enable_gear_n", true);
@@ -221,14 +269,10 @@ public class GearStateMachine {
         };
 
         // 动态防抖策略：
-        // 核心铁律：所有目标挡位(D/R/P/S/N) 严格 0ms 瞬发执行，手落声起！
-        // 换挡响应设计：所有挡位(D/R/P/S/N) 严格 0ms 瞬发执行，保证操作即时播报。严禁对 N 挡增加 350ms 延迟防误以为滞后排队。
-        long debounceTime = GEAR_DEBOUNCE_MS;
-        if (debounceTime <= 0) {
-            pendingGearTask.run();
-        } else {
-            mainHandler.postDelayed(pendingGearTask, debounceTime);
-        }
+        // 【L2 修正】原注释声称「所有挡位严格 0ms 瞬发」，但 debounceTime 恒等于 GEAR_DEBOUNCE_MS(120ms)，
+        // 下面的 0ms 分支永远不可达，属死代码与误导性注释，已删除。
+        // 实际行为就是恒定 120ms 防抖窗口：用于过滤快速拨挡的中间过渡态，避免破音掐断。
+        mainHandler.postDelayed(pendingGearTask, GEAR_DEBOUNCE_MS);
     }
 
     private String getGearName(int gear) {
