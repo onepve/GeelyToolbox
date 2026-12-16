@@ -89,7 +89,7 @@ public class CloudBackup {
 
     /** 这台车在云端的地址（64 位十六进制）；读不到完整车架号返回空串 */
     public static String vehicleHash(Context ctx) {
-        String vin = VehicleIdentity.getFullVin(ctx);
+        String vin = SystemUtils.getFullVin(ctx);
         if (vin.isEmpty()) return "";
         return sha256Hex(SALT + ":" + vin);
     }
