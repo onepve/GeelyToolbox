@@ -304,9 +304,11 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 @mousedown="startLongPressYear(yItem)"
                 @mouseup="cancelLongPress"
                 @mouseleave="cancelLongPress"
-                @touchstart.prevent="startLongPressYear(yItem)"
+                @touchstart="startLongPressYear(yItem)"
+                @touchmove="cancelLongPress"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
+                @contextmenu.prevent
  class="h-[36px] px-3.5 rounded-xl border cursor-pointer flex items-center justify-center font-black text-[13px] select-none shadow-sm"
                 :class="(activeYear === yItem.year || (activeYear === '' && yItem.year === currentYear)) 
                   ? 'bg-car-accent-light border-2 border-transparent text-car-accent' 
@@ -398,9 +400,11 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 @mousedown="startLongPressAll"
                 @mouseup="cancelLongPress"
                 @mouseleave="cancelLongPress"
-                @touchstart.prevent="startLongPressAll"
+                @touchstart="startLongPressAll"
+                @touchmove="cancelLongPress"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
+                @contextmenu.prevent
  class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === '' ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
               >
@@ -421,14 +425,15 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
               class="p-1"
             >
               <div 
-                @click="swallowClickIfLongPressed() || onMonthClick(m.month)"
-                @dblclick="openMonthManageModal(m)"
+                @click="swallowClickIfLongPressed() || onMonthClick(m.month, m)"
                 @mousedown="startLongPressMonth(m)"
                 @mouseup="cancelLongPress"
                 @mouseleave="cancelLongPress"
-                @touchstart.prevent="startLongPressMonth(m)"
+                @touchstart="startLongPressMonth(m)"
+                @touchmove="cancelLongPress"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
+                @contextmenu.prevent
  class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === m.month ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
                 :title="'单击筛选 · 双击管理/校准 · 长按清空【' + m.month + '】'"
@@ -865,11 +870,13 @@ function startLongPressYear(yItem) {
  * 本地只保留最近 120 条、超出归档进年度，用户需要一个把台账带走留底的口子；
  * 导出的明文 JSON 可用记事本或 Excel 直接看，也能随手机快传 / U 盘拷走。
  */
-// 单击筛选 (防抖防止与双击冲突)
-function onMonthClick(month) {
+// 单击筛选 (防抖防止与双击冲突；250ms 内的第二击＝双击，直接打开管理/校准弹窗。
+// 不依赖浏览器原生 dblclick：触摸屏上双击合成不可靠，两次 click 自判在鼠标和触摸下行为一致)
+function onMonthClick(month, m) {
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
+    openMonthManageModal(m);
     return;
   }
   clickTimer = setTimeout(() => {

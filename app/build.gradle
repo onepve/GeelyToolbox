@@ -11,8 +11,8 @@ android {
         minSdk 28
         targetSdk 28
         // versionCode / versionName 必须保留旧式写法：CI 版本注入脚本与门禁正则依赖此格式
-        versionCode 1084099
-        versionName "1.8.40"
+        versionCode 1084199
+        versionName "1.8.41"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
