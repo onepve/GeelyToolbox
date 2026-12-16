@@ -178,9 +178,9 @@
               <div class="grid grid-cols-3 gap-2">
                 <div
                   v-for="item in [
-                    { type: '92#', lit: (currentOilData?.p92 ? 200 / currentOilData.p92 : 26.3).toFixed(1) },
-                    { type: '95#', lit: (currentOilData?.p95 ? 200 / currentOilData.p95 : 24.6).toFixed(1) },
-                    { type: '98#', lit: (currentOilData?.p98 ? 200 / currentOilData.p98 : 22.0).toFixed(1) }
+                    { type: '92#', lit: (currentOilData?.p92 > 0 ? (200 / currentOilData.p92) : 0).toFixed(1) },
+                    { type: '95#', lit: (currentOilData?.p95 > 0 ? (200 / currentOilData.p95) : 0).toFixed(1) },
+                    { type: '98#', lit: (currentOilData?.p98 > 0 ? (200 / currentOilData.p98) : 0).toFixed(1) }
                   ]"
                   :key="'lit_' + item.type"
                   class="p-2 rounded-xl bg-car-card text-center flex flex-col items-center justify-center"
@@ -270,6 +270,13 @@
  class="min-h-[52px] px-5 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[15.5px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
           >
             <span>+ 手动记一笔</span>
+          </button>
+
+          <button type="button"
+            @click="openModal('fuelDefaults')"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
+          >
+            设置
           </button>
 
           <!-- 手机扫码绑定 (暂不使用，先隐藏) -->
@@ -445,27 +452,8 @@
         <div class="flex items-center justify-between pb-1 text-[13px] text-car-sub font-bold px-1">
           <div class="flex items-center space-x-2">
             <span>{{ selectedMonth ? `【${selectedMonth}】详细流水 (${filteredRecords.length} 笔)` : `近期加油流水 (${filteredRecords.length} 笔 · 双列卡片)` }}</span>
-            <!-- 这里保留「导出备份 / 导入恢复」，不放显式批量删除按钮。
+            <!-- 备份与恢复入口已收进台账设置标题栏，这里不再重复摆放。
                  清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
-            <span
-              v-if="store.fuelLedger.records && store.fuelLedger.records.length > 0"
-              @click="onExportBackup"
- class="px-2 py-0.5 rounded-lg border border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[11px] font-bold cursor-pointer "
-            >
-              导出备份
-            </span>
-            <span
-              @click="openModal('fuelBackupImport')"
- class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
-            >
-              导入恢复
-            </span>
-            <span
-              @click="openModal('fuelCloud')"
-class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
-            >
-              云备份
-            </span>
             <span
               v-if="selectedMonth"
               @click="openSelectedMonthManage"
@@ -563,29 +551,24 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
     </div>
 
     <!-- 车规标准弹窗: 加油台账编辑与手动补录 (组件化独立，一页式全功能无滚动) -->
-    <FuelRecordModal
+<FuelRecordModal
       :showEditModal="showEditModal"
       :editingRecord="editingRecord"
       :showAddModal="showAddModal"
       :newRecord="newRecord"
+      :saving="isSaving"
       :currentOdo="store.fuelLedger.current_odo || 0"
       :allProvinceNames="allProvinceNames"
       @refresh-odo="store.fetchFuelLedgerData()"
       @close-edit="showEditModal = false"
       @save-edit="onSaveEditedRecord"
       @delete-record="onDeleteCurrentRecord"
-      @edit-paid-change="onEditPaidChange"
-      @edit-liters-change="onEditLitersChange"
-      @edit-price-change="onEditPriceChange"
       @edit-fuel-type-change="onEditFuelTypeChange"
       @edit-province-change="onEditProvinceChange"
       @close-add="showAddModal = false"
       @save-new="onSaveNewRecord"
       @quick-amount="setQuickAmount"
       @quick-full="setQuickFull"
-      @new-paid-change="onNewPaidChange"
-      @new-liters-change="onNewLitersChange"
-      @new-price-change="onNewPriceChange"
       @new-fuel-type-change="onNewFuelTypeChange"
       @new-province-change="onNewProvinceChange"
     />
@@ -708,6 +691,7 @@ import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import LicensePlateModal from '../components/modals/LicensePlateModal.vue';
 import FuelRecordModal from '../components/modals/FuelRecordModal.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
+import { readDefaultAmount, readDefaultStation, readDefaultNotes, readDefaultPriceMode, readDefaultManualPrice } from '../data/fuelPresets.js';
 
 const activeTab = ref('price'); // 默认优先展示实时油价日历，符合日常高频查看需求
 const fuelTabs = [
@@ -881,15 +865,6 @@ function startLongPressYear(yItem) {
  * 本地只保留最近 120 条、超出归档进年度，用户需要一个把台账带走留底的口子；
  * 导出的明文 JSON 可用记事本或 Excel 直接看，也能随手机快传 / U 盘拷走。
  */
-function onExportBackup() {
-  const res = exportFuelBackup();
-  if (res && res.ok) {
-    showToast(`已导出 ${res.records} 笔记录（${res.size}）到 Download 目录`, 'success');
-  } else {
-    showToast((res && res.msg) || '导出失败，请检查存储空间', 'danger');
-  }
-}
-
 // 单击筛选 (防抖防止与双击冲突)
 function onMonthClick(month) {
   if (clickTimer) {
@@ -1025,34 +1000,34 @@ const fillGapLiters = computed(() => {
   return (tankCapacity.value - Number(currentFuelLiters.value)).toFixed(1);
 });
 const dynamicFillCost92 = computed(() => {
-  const p = currentOilData.value?.p92 || 7.55;
+  const p = currentOilData.value?.p92 || 0;
   return (p * Number(fillGapLiters.value)).toFixed(1);
 });
 const dynamicFillCost95 = computed(() => {
-  const p = currentOilData.value?.p95 || 8.05;
+  const p = currentOilData.value?.p95 || 0;
   return (p * Number(fillGapLiters.value)).toFixed(1);
 });
 
 const displayCost92 = computed(() => {
   if (hasFuelSignal.value) return dynamicFillCost92.value;
-  const p = currentOilData.value?.p92 || 7.55;
+  const p = currentOilData.value?.p92 || 0;
   return (p * tankCapacity.value).toFixed(1);
 });
 
 const displayCost95 = computed(() => {
   if (hasFuelSignal.value) return dynamicFillCost95.value;
-  const p = currentOilData.value?.p95 || 8.05;
+  const p = currentOilData.value?.p95 || 0;
   return (p * tankCapacity.value).toFixed(1);
 });
 
 const dynamicFillCost98 = computed(() => {
-  const p = currentOilData.value?.p98 || 9.10;
+  const p = currentOilData.value?.p98 || 0;
   return (p * Number(fillGapLiters.value)).toFixed(1);
 });
 
 const displayCost98 = computed(() => {
   if (hasFuelSignal.value) return dynamicFillCost98.value;
-  const p = currentOilData.value?.p98 || 9.10;
+  const p = currentOilData.value?.p98 || 0;
   return (p * tankCapacity.value).toFixed(1);
 });
 
@@ -1126,10 +1101,10 @@ function onEditProvinceChange() {
   const pData = store.oilPrice.regionalPrices[prov] || store.oilPrice.regionalPrices['北京'];
   if (pData) {
     const fuelType = editingRecord.value.fuel_type || '92#';
-    if (fuelType.includes('95')) editingRecord.value.price = pData.p95 || 8.05;
-    else if (fuelType.includes('98')) editingRecord.value.price = pData.p98 || 9.10;
-    else if (fuelType.includes('0#') || fuelType.includes('柴')) editingRecord.value.price = pData.p0 || 7.20;
-    else editingRecord.value.price = pData.p92 || 7.55;
+    if (fuelType.includes('95')) editingRecord.value.price = pData.p95 || 0;
+    else if (fuelType.includes('98')) editingRecord.value.price = pData.p98 || 0;
+    else if (fuelType.includes('0#') || fuelType.includes('柴')) editingRecord.value.price = pData.p0 || 0;
+    else editingRecord.value.price = pData.p92 || 0;
 
     // 智能联动实付金额与加注升数
     const coupon = Number(editingRecord.value.coupon) || 0;
@@ -1143,32 +1118,6 @@ function onEditProvinceChange() {
 
 function onEditFuelTypeChange() {
   onEditProvinceChange();
-}
-
-function onEditPaidChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
-  if (editingRecord.value.price > 0 && total > 0) {
-    editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
-  }
-}
-
-function onEditLitersChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  if (editingRecord.value.price > 0 && editingRecord.value.liters > 0) {
-    const total = Math.round(editingRecord.value.liters * editingRecord.value.price * 10) / 10;
-    editingRecord.value.actual_paid = Math.max(0, Math.round((total - coupon) * 10) / 10);
-  }
-}
-
-function onEditPriceChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
-  if (editingRecord.value.price > 0 && total > 0) {
-    editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
-  }
 }
 
 function onSaveEditedRecord() {
@@ -1218,42 +1167,55 @@ const showAddModal = ref(false);
 const newRecord = ref({
   actual_paid: 200,
   coupon: 0,
-  liters: 26.5,
-  price: 7.55,
+  liters: 0,
+  price: 0,
   province: '北京',
   fuel_type: '92#',
   is_full: false,
   odo: 0,
   note: '',
-  source: 'manual'
+  source: 'manual',
+  price_source: 'calendar'
 });
 
 function openAddRecordModal() {
   const prov = currentProvinceName.value;
   const pData = store.oilPrice.regionalPrices[prov] || store.oilPrice.regionalPrices['北京'];
   const userFuelType = store.fuelLedger.config?.default_fuel_type || '92#';
-  let initPrice = 7.55;
-  if (pData) {
-    if (userFuelType.includes('95')) initPrice = pData.p95 || 8.05;
-    else if (userFuelType.includes('98')) initPrice = pData.p98 || 9.10;
-    else if (userFuelType.includes('0#') || userFuelType.includes('柴')) initPrice = pData.p0 || 7.20;
-    else initPrice = pData.p92 || 7.55;
+  // 油价默认值：手动设置（私人加油站固定单价）优先，否则跟随台账日历的实时油价
+  const manualPrice = readDefaultManualPrice();
+  // 油价来源：手动设置（私人加油站固定单价）→「默认价格」；否则跟随台账日历实时价
+  let initPrice = 0;
+  let initSource = 'calendar';
+  if (readDefaultPriceMode() === 'manual' && manualPrice > 0) {
+    initPrice = manualPrice;
+    initSource = 'default';
+  } else if (pData) {
+    if (userFuelType.includes('95')) initPrice = pData.p95 || 0;
+    else if (userFuelType.includes('98')) initPrice = pData.p98 || 0;
+    else if (userFuelType.includes('0#') || userFuelType.includes('柴')) initPrice = pData.p0 || 0;
+    else initPrice = pData.p92 || 0;
   }
-  const initialPaid = 200;
+  const defPaid = readDefaultAmount();
+  const initialPaid = defPaid > 0 ? defPaid : 200;
+  const defStation = readDefaultStation();
+  const defNotes = readDefaultNotes();
   const odoVal = Math.round(Number(store.fuelLedger.current_odo) || 0);
   newRecord.value = {
+    gas_station: defStation,
     total_amount: initialPaid,
     actual_paid: initialPaid,
     discount: 10,
     coupon: 0,
-    liters: Math.round((initialPaid / initPrice) * 100) / 100,
+    liters: initPrice > 0 ? Math.round((initialPaid / initPrice) * 100) / 100 : 0,
     price: initPrice,
     province: prov,
     fuel_type: userFuelType,
     is_full: false,
     odo: odoVal > 0 ? odoVal : 0,
-    note: '',
-    source: 'manual'
+    note: defNotes.join(' '),
+    source: 'manual',
+    price_source: initSource
   };
   showAddModal.value = true;
 }
@@ -1281,19 +1243,22 @@ function setQuickFull() {
 function onNewProvinceChange() {
   const prov = newRecord.value.province || currentProvinceName.value;
   const pData = store.oilPrice.regionalPrices[prov] || store.oilPrice.regionalPrices['北京'];
+  // 点了具体省份 → 单价跟随该省实时限价；来源是「默认价格」的（点省份前）保持固定单价
+  newRecord.value.price_source = 'calendar';
   if (pData) {
     const fuelType = newRecord.value.fuel_type || '92#';
-    if (fuelType.includes('95')) newRecord.value.price = pData.p95 || 8.05;
-    else if (fuelType.includes('98')) newRecord.value.price = pData.p98 || 9.10;
-    else if (fuelType.includes('0#') || fuelType.includes('柴')) newRecord.value.price = pData.p0 || 7.20;
-    else newRecord.value.price = pData.p92 || 7.55;
-
-    if (newRecord.value.price > 0) {
-      // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-      const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0));
-      if (total > 0) {
-        newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-      }
+    if (fuelType.includes('95')) newRecord.value.price = pData.p95 || 0;
+    else if (fuelType.includes('98')) newRecord.value.price = pData.p98 || 0;
+    else if (fuelType.includes('0#') || fuelType.includes('柴')) newRecord.value.price = pData.p0 || 0;
+    else newRecord.value.price = pData.p92 || 0;
+  } else {
+    newRecord.value.price = 0;
+  }
+  if (newRecord.value.price > 0) {
+    // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+    const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0));
+    if (total > 0) {
+      newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
     }
   }
 }
@@ -1302,34 +1267,11 @@ function onNewFuelTypeChange() {
   onNewProvinceChange();
 }
 
-function onNewPaidChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
-  if (newRecord.value.price > 0 && total > 0) {
-    newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-  }
-}
-
-function onNewLitersChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  if (newRecord.value.price > 0 && newRecord.value.liters > 0) {
-    const total = Math.round(newRecord.value.liters * newRecord.value.price * 10) / 10;
-    newRecord.value.actual_paid = Math.max(0, Math.round((total - coupon) * 10) / 10);
-  }
-}
-
-function onNewPriceChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
-  if (newRecord.value.price > 0 && total > 0) {
-    newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-  }
-}
-
 function onSaveNewRecord() {
+  // 防重入：保存期间或冷却窗口内再点一次直接忽略，避免连点产生两条重复加油记录
+  if (!lockSave()) return;
   if (!newRecord.value.actual_paid || !newRecord.value.liters) {
+    unlockSave();
     openModal('confirm', {
       title: '参数未填完整',
       desc: '请确保实付金额与加注升数均大于 0。',
@@ -1338,7 +1280,14 @@ function onSaveNewRecord() {
     });
     return;
   }
-  addFuelRecord(newRecord.value);
+  let ok = false;
+  try {
+    // 原生写失败时弹窗必须留着让车主重试，不能假装记账成功
+    ok = addFuelRecord(newRecord.value);
+  } finally {
+    unlockSave();
+  }
+  if (!ok) return;
   showAddModal.value = false;
 }
 
@@ -1398,9 +1347,9 @@ function showAdjustRuleHelp() {
 }
 
 function showTankCalcHelp() {
-  const p92 = currentOilData.value?.p92 || 7.55;
-  const p95 = currentOilData.value?.p95 || 8.05;
-  const p98 = currentOilData.value?.p98 || 9.10;
+  const p92 = currentOilData.value?.p92 || 0;
+  const p95 = currentOilData.value?.p95 || 0;
+  const p98 = currentOilData.value?.p98 || 0;
   const cap = tankCapacity.value;
   const cost92 = (p92 * cap).toFixed(1);
   const cost95 = (p95 * cap).toFixed(1);

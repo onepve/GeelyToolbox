@@ -72,6 +72,7 @@
     <VoiceThemeImportModal />
     <FuelBackupImportModal />
     <FuelCloudModal />
+    <FuelDefaultsModal />
     <AllAppsModal />
 
     <OilPriceModal />
@@ -219,6 +220,7 @@ import CleanDownloadModal from './components/modals/CleanDownloadModal.vue';
 import VoiceThemeImportModal from './components/modals/VoiceThemeImportModal.vue';
 import FuelBackupImportModal from './components/modals/FuelBackupImportModal.vue';
 import FuelCloudModal from './components/modals/FuelCloudModal.vue';
+import FuelDefaultsModal from './components/modals/FuelDefaultsModal.vue';
 import AllAppsModal from './components/modals/AllAppsModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 

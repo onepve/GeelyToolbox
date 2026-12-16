@@ -2517,6 +2517,18 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public void disableFuelCloud() {
             CloudBackup.disable(MainActivity.this);
         }
+        @JavascriptInterface
+        public String revealFuelCloudPass() {
+            return safeCall("{\"ok\":false,\"pass\":\"\"}", () -> CloudBackup.revealPassword(MainActivity.this));
+        }
+        @JavascriptInterface
+        public void changeFuelCloudPass(String newPass) {
+            CloudBackup.changePassword(MainActivity.this, newPass, json -> notifyWeb("onFuelCloudRekeyed", json));
+        }
+        @JavascriptInterface
+        public void deleteFuelCloud(String pass) {
+            CloudBackup.deleteCloud(MainActivity.this, pass, json -> notifyWeb("onFuelCloudDeleted", json));
+        }
 
         /** 云端异步结果回传前端（统一切回主线程） */
         private void notifyWeb(final String fn, final String json) {
