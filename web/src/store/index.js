@@ -728,9 +728,18 @@ export function loadFuelData() {
   }
 }
 
+// 表单里正在输入的小数中间态（如 "8."、"8.0"）不能原样落库，存盘前统一转回数字
+function fuelRecordNumbers(record) {
+  const out = Object.assign({}, record);
+  for (const k of ['total_amount', 'actual_paid', 'coupon', 'discount', 'liters', 'price', 'odo']) {
+    if (typeof out[k] === 'string') out[k] = Number(out[k]) || 0;
+  }
+  return out;
+}
+
 export function addFuelRecord(record) {
   try {
-    const ok = bridge.call('addFuelRecord', JSON.stringify(record));
+    const ok = bridge.call('addFuelRecord', JSON.stringify(fuelRecordNumbers(record)));
     loadFuelData();
     return ok;
   } catch (e) {
@@ -741,7 +750,7 @@ export function addFuelRecord(record) {
 
 export function updateFuelRecord(record) {
   try {
-    const ok = bridge.call('updateFuelRecord', JSON.stringify(record));
+    const ok = bridge.call('updateFuelRecord', JSON.stringify(fuelRecordNumbers(record)));
     loadFuelData();
     return ok;
   } catch (e) {
