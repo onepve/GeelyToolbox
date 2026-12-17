@@ -516,7 +516,7 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                     >
                       {{ rec.gas_station === '智能自动感知' ? '⚡自动' : '手动' }}
                     </span>
-                    <span class="text-[11.5px] text-car-sub font-mono font-bold whitespace-nowrap">¥{{ rec.price ? rec.price.toFixed(2) : '--' }}</span>
+                    <span class="text-[11.5px] text-car-sub font-mono font-bold whitespace-nowrap">¥{{ rec.price ? fmtOilPrice(rec.price) : '--' }}</span>
                   </div>
                 </div>
 
@@ -696,6 +696,7 @@ import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import LicensePlateModal from '../components/modals/LicensePlateModal.vue';
 import FuelRecordModal from '../components/modals/FuelRecordModal.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
+import { fmtOilPrice } from '../utils/priceFormat.js';
 import { readDefaultAmount, readDefaultStation, readDefaultNotes, readDefaultPriceMode, readDefaultManualPrice } from '../data/fuelPresets.js';
 
 const activeTab = ref('price'); // 默认优先展示实时油价日历，符合日常高频查看需求
@@ -1059,9 +1060,9 @@ const currentOilData = computed(() => {
   const p = currentProvinceName.value;
   return store.oilPrice.regionalPrices[p] || store.oilPrice.regionalPrices['北京'];
 });
-const currentOilP92 = computed(() => currentOilData.value?.p92 ? currentOilData.value.p92.toFixed(2) : '--');
-const currentOilP95 = computed(() => currentOilData.value?.p95 ? currentOilData.value.p95.toFixed(2) : '--');
-const currentOilP98 = computed(() => currentOilData.value?.p98 ? currentOilData.value.p98.toFixed(2) : '--');
+const currentOilP92 = computed(() => currentOilData.value?.p92 ? fmtOilPrice(currentOilData.value.p92) : '--');
+const currentOilP95 = computed(() => currentOilData.value?.p95 ? fmtOilPrice(currentOilData.value.p95) : '--');
+const currentOilP98 = computed(() => currentOilData.value?.p98 ? fmtOilPrice(currentOilData.value.p98) : '--');
 const oilDaysText = computed(() => {
   if (!store.oilPrice.nextAdjustment?.date) return '同步中';
   const res = getDaysToAdjustment(store.oilPrice.nextAdjustment.date);

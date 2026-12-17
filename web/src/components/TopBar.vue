@@ -85,6 +85,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { store, bridge, openModal, showToast } from '../store';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
+import { fmtOilPrice } from '../utils/priceFormat.js';
 import { quickToggleDayNight } from '../theme/themes';
 import { openAppstoreFlow } from '../utils/appstoreFreeze';
 import StatusDot from './StatusDot.vue';
@@ -293,7 +294,7 @@ const statusPills = computed(() => {
           typeLabel = '0#柴油';
         }
         if (!price) return '油价: 获取中...';
-        const priceStr = price.toFixed(2);
+        const priceStr = fmtOilPrice(price);
         const days = getDaysToAdjustment(store.oilPrice.nextAdjustment.date);
         return `油价: ${prov} ${typeLabel} ¥${priceStr} (${days.days}天后调价)`;
       })(),
