@@ -245,6 +245,12 @@ public class VehicleVoicePlayer {
                         public void onEvent(String event) {
                             // 走 diag()：不受领域开关管控，只进系统 logcat（all.log 天然包含），
                             // 排查「换挡/模式无声」时仲裁事件不会因开关关闭而一条不剩。
+                            // 【2026-12-18 降噪·车主定】固定步骤 submit / begin / dequeue / p2-enqueue 一律不记；
+                            // 保留 engine-started / engine-finished / p1-latest 与全部异常事件。只影响日志，仲裁逻辑未改。
+                            if (event.startsWith("submit ") || event.startsWith("begin ")
+                                    || event.startsWith("dequeue ") || event.startsWith("p2-enqueue ")) {
+                                return;
+                            }
                             AppLogger.diag("语音仲裁", event);
                         }
                     });
