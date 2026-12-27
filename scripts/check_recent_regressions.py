@@ -32,7 +32,11 @@ def region(source, marker):
 # id, path, method/block marker, required regexes, forbidden regexes
 CONTRACTS = [
  ('webserver-options-preflight', JAVA+'server/WebServer.java', 'private void handleOptions(OutputStream out)',
-  [r'HTTP/1\.1 204 No Content', r'Access-Control-Allow-Origin', r'Access-Control-Allow-Methods'], []),
+  # 【2026-12-07 修订】原契约要求返回 Access-Control-Allow-Origin: *，
+  # 该通配头会让同网段任意网页跨域调用 /api/push_cmd 拿到车机 shell（零交互 CSRF）。
+  # 车主决定全修，已删除全部 CORS 头：手机页与车机界面均用相对路径（同源），不需要跨域。
+  # 契约改为：必须保持 204 且不得再出现任何 Access-Control-* 头。
+  [r'HTTP/1\.1 204 No Content'], [r'Access-Control-Allow-Origin', r'Access-Control-Allow-Methods', r'Access-Control-Allow-Headers']),
  ('webserver-incomplete-data-check', JAVA+'server/WebServer.java', 'private void handleApiUploadChunk(InputStream in, int length, Map<String, String> headers, String queryString, OutputStream out)',
   [r'totalWritten\s*<\s*length', r'incomplete_data'], []),
  ('unlock-prewarm', JAVA+'services/VehicleAutomationService.java', 'if (bootReason == 0 || bootReason == 1)', [r'voicePlayer.ensureTtsReady\(\)'], []),
