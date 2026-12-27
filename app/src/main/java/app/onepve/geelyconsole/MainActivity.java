@@ -1021,7 +1021,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("dynamicCodePlus5", SystemUtils.calculateDynamicCodePlus5());
                     android.content.SharedPreferences prefsLock = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                     boolean whitelistPermanentLock = prefsLock.getBoolean("whitelist_permanent_lock", false);
-                    isWhitelistEnabled = whitelistPermanentLock || SystemUtils.isApkVerifyWhitelistEnabled();
+                    // 只报系统属性的真实状态：常开只是车主的意愿，写不进去就得如实显示"未放行"
+                    isWhitelistEnabled = SystemUtils.isApkVerifyWhitelistEnabled();
                     obj.put("whitelist", isWhitelistEnabled);
                     obj.put("whitelist_permanent_lock", whitelistPermanentLock);
                     String currentVer = "1.3.8";
@@ -1583,31 +1584,65 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     Toast.makeText(MainActivity.this, "ADB 授权通道已关闭，指令未执行", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                if (autoExec) {
-                    new Thread(new Runnable() {
-                        @Override
-                        public void run() {
-                            String cmd = command != null ? command.trim() : "";
-                            if (cmd.startsWith("adb shell ")) {
-                                cmd = cmd.substring("adb shell ".length()).trim();
-                            } else if (cmd.startsWith("adb ")) {
-                                cmd = cmd.substring("adb ".length()).trim();
-                            }
-                            if (!cmd.isEmpty()) {
-                                AdbClient.AdbResult adbRes = AdbClient.execute(MainActivity.this, cmd);
-                                if (adbRes == null || (!adbRes.success && (adbRes.output == null || adbRes.output.isEmpty()))) {
-                                    SystemUtils.executeShell(cmd);
-                                }
-                            }
+                if (!autoExec) {
+                    if (webView != null) {
+                        webView.evaluateJavascript("if(window.onAdbCommandPushedFromPhone) window.onAdbCommandPushedFromPhone(" + JSONObject.quote(command) + ", false);", null);
+                    }
+                    Toast.makeText(MainActivity.this, "收到手机推送的 ADB 指令，已自动填入，请核对后执行！", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        String cmd = command != null ? command.trim() : "";
+                        if (cmd.startsWith("adb shell ")) {
+                            cmd = cmd.substring("adb shell ".length()).trim();
+                        } else if (cmd.startsWith("adb ")) {
+                            cmd = cmd.substring("adb ".length()).trim();
                         }
-                    }).start();
-                }
-
-                if (webView != null) {
-                    webView.evaluateJavascript("if(window.onAdbCommandPushedFromPhone) window.onAdbCommandPushedFromPhone(" + JSONObject.quote(command) + ", " + autoExec + ");", null);
-                }
-                String tip = autoExec ? "收到手机推送的 ADB 指令，已自动执行！" : "收到手机推送的 ADB 指令，已自动填入，请核对后执行！";
-                Toast.makeText(MainActivity.this, tip, Toast.LENGTH_SHORT).show();
+                        if (cmd.isEmpty()) {
+                            AppLogger.action("电源与系统", "收到手机推送的终端指令", false, "指令为空，未执行");
+                            mainHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    Toast.makeText(MainActivity.this, "手机推送的指令是空的，没有执行", Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                            return;
+                        }
+                        // 等命令真跑完再回报，不能一下发就弹「已执行」
+                        String out = null;
+                        boolean ok = false;
+                        try {
+                            AdbClient.AdbResult adbRes = AdbClient.execute(MainActivity.this, cmd);
+                            if (adbRes != null) {
+                                out = adbRes.success ? adbRes.output : (adbRes.output.isEmpty() ? adbRes.error : adbRes.output);
+                                ok = adbRes.success || (adbRes.output != null && !adbRes.output.isEmpty());
+                            }
+                            if (!ok) {
+                                out = SystemUtils.executeShell(cmd);
+                                ok = out != null && !out.trim().isEmpty();
+                            }
+                        } catch (Throwable t) {
+                            out = t.getMessage();
+                        }
+                        String brief = out == null ? "" : out.replace("\n", " ").trim();
+                        if (brief.length() > 60) brief = brief.substring(0, 60) + "…";
+                        final boolean fOk = ok;
+                        final String fBrief = brief;
+                        AppLogger.action("电源与系统", "收到手机推送的终端指令", fOk,
+                                fOk ? "已执行：" + fBrief : "执行失败：" + fBrief);
+                        mainHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this,
+                                        fOk ? "手机推送的指令已执行" + (fBrief.isEmpty() ? "" : "：" + fBrief)
+                                            : "手机推送的指令执行失败" + (fBrief.isEmpty() ? "" : "：" + fBrief),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }).start();
             }
         });
     }
@@ -1686,7 +1721,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 obj.put("dynamicCodePlus5", SystemUtils.calculateDynamicCodePlus5());
                 android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                 boolean whitelistPermanentLock = prefs.getBoolean("whitelist_permanent_lock", false);
-                obj.put("whitelist", whitelistPermanentLock || SystemUtils.isApkVerifyWhitelistEnabled());
+                obj.put("whitelist", SystemUtils.isApkVerifyWhitelistEnabled());
                 obj.put("whitelist_permanent_lock", whitelistPermanentLock);
                 String ver = "1.4.1";
                 try {
@@ -1805,13 +1840,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public boolean setWhitelistPermanentLock(final boolean enabled) {
             android.content.SharedPreferences prefs = context.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-            prefs.edit().putBoolean("whitelist_permanent_lock", enabled).apply();
+            boolean persisted = prefs.edit().putBoolean("whitelist_permanent_lock", enabled).commit();
             if (enabled) {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        SystemUtils.enableApkVerifyWhitelist(context);
-                        isWhitelistEnabled = true;
+                        // 真实结果说了算：写不进去就保持未放行，界面也照实显示
+                        isWhitelistEnabled = SystemUtils.enableApkVerifyWhitelist(context);
                         mainHandler.post(new Runnable() {
                             @Override
                             public void run() {
@@ -1823,7 +1858,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             } else {
                 pushDeviceInfoToWeb();
             }
-            return enabled;
+            return persisted;
         }
 
         @JavascriptInterface
@@ -2916,6 +2951,16 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             });
         }
 
+        /**
+         * 只认安装包：*.apk 以及手机快传留下的一半 *.apk.1。
+         * 清理逻辑一律走这里，避免把台帐备份、行程日志导出、照片、音频当成垃圾删掉。
+         */
+        private boolean isApkPackage(File f) {
+            if (f == null) return false;
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            return n.endsWith(".apk") || n.endsWith(".apk.1");
+        }
+
         private long getDirSizeBytes(File dir) {
             long size = 0;
             File[] files = dir.listFiles();
@@ -2966,19 +3011,19 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                                 continue; // 保护
                                             }
                                             for (File sf : sub) {
-                                                if (sf.isFile() && (sf.getName().endsWith(".apk") || sf.getName().endsWith(".zip") || sf.getName().endsWith(".tmp"))) {
+                                                if (sf.isFile() && isApkPackage(sf)) {
                                                     freedBytes += sf.length();
                                                     if (sf.delete()) deletedFiles++;
                                                 }
                                             }
                                         }
-                                    } else if (file.isFile()) {
+                                    } else if (file.isFile() && isApkPackage(file)) {
                                         freedBytes += file.length();
                                         if (file.delete()) deletedFiles++;
                                     }
                                 } else if (mode == 3) {
-                                    // 模式 3：仅清理散落普通文件 (保留全部文件夹)
-                                    if (file.isFile()) {
+                                    // 模式 3：仅清理 Download 根目录散落的安装包 (保留全部文件夹)
+                                    if (file.isFile() && isApkPackage(file)) {
                                         freedBytes += file.length();
                                         if (file.delete()) deletedFiles++;
                                     }
@@ -3032,13 +3077,15 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         public void run() {
                             boolean current = SystemUtils.isApkVerifyWhitelistEnabled();
                             if (!current) {
-                                SystemUtils.enableApkVerifyWhitelist(context);
-                                isWhitelistEnabled = true;
-                                showToast("车机安装白名单已成功放行 (sys.jsbd.apk_verify = 1) (๑•̀ㅂ•́)و");
+                                boolean ok = SystemUtils.enableApkVerifyWhitelist(context);
+                                isWhitelistEnabled = ok;
+                                showToast(ok ? "车机安装白名单已成功放行 (sys.jsbd.apk_verify = 1) (๑•̀ㅂ•́)و"
+                                        : "白名单放行没成功：系统没有接受设置，请确认 ADB 授权通道是开着的再试");
                             } else {
                                 SystemUtils.executePrivileged(context, "setprop sys.jsbd.apk_verify 0 && setprop persist.sys.jsbd.apk_verify 0 && setprop sys.geely.apk_verify 0 && setprop persist.sys.geely.apk_verify 0");
-                                isWhitelistEnabled = false;
-                                showToast("车机安装白名单已关闭 (sys.jsbd.apk_verify = 0)");
+                                isWhitelistEnabled = SystemUtils.isApkVerifyWhitelistEnabled();
+                                showToast(isWhitelistEnabled ? "白名单关闭没生效：系统属性还是 1，请确认 ADB 授权通道是开着的再试"
+                                        : "车机安装白名单已关闭 (sys.jsbd.apk_verify = 0)");
                             }
                             pushDeviceInfoToWeb();
                         }

@@ -1170,6 +1170,9 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("(?:DirveMode|DriveMode)\\s*=\\s*(\\d+)");
     private static final Pattern P_COMFORT_DRIVE_MODE =
             Pattern.compile("DM_FUNC_DRIVE_MODE_SELECT\\s+value\\s*=\\s*(\\d+)");
+    /** 单门状态容灾：只取字段名后面的 0/1，不参与整行模糊匹配（时间戳里也有 ":1"）。 */
+    private static final Pattern P_DOOR_STS_VAL =
+            Pattern.compile("_DOOR_STS\\s*[:=]?\\s*([01])\\b");
     private static final Pattern P_PEPS_POWERMODE =
             Pattern.compile("peps_powermode[^0-9]*(\\d+)");
     private static final Pattern P_KEY_STATE =
@@ -1974,7 +1977,9 @@ public class VehicleAutomationService extends Service {
 
                     // 过滤机制：0x00 代表 MCU 刚启动通信通道未对齐的瞬态无效占位帧，绝对忽略！
                     // 正常四门全关为 0x55，各门开为 0x54/0x51/0x45 等，绝不可把 0x00 当成四门全开！
-                    if (b6 == 0x00 && b7 == 0x00) return;
+                    // 单独判 b6：b6=0x00 会让四门全部解成"开"，只要它出现就整帧丢弃，
+                    // 不能要求 b7 也同时为 0（实测有 b6=00、b7=01 的中间态）。
+                    if (b6 == 0x00) return;
 
                     // b6 解析四门:
                     // bit0-1: FL主驾 (00b=开, 01b=关)
@@ -2030,7 +2035,11 @@ public class VehicleAutomationService extends Service {
 
         // 4.2 解析原厂 MCU/CAN 独立单门状态容灾 (MCULog:FL_DOOR_STS Open / Close 等)
         if (line.contains("_DOOR_STS") && (line.contains("MCULog") || line.contains("ECARX@ECP"))) {
-            boolean isOpen = line.contains("Open") || line.contains(":1") || line.contains("=1");
+            // 只认这个字段自己的值。整行 contains(":1") 会被日志时间戳（如 12:19:33）命中，
+            // 把 Close 判成开门，故先剥掉时间戳前缀，再按「字段名 + 分隔符 + 0/1」取值。
+            Boolean sts = extractDoorStsValue(line);
+            if (sts == null) return;
+            boolean isOpen = sts;
             int val = isOpen ? 1 : 0;
             SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
 
@@ -2230,6 +2239,19 @@ public class VehicleAutomationService extends Service {
                 }
             } catch (Exception ignored) {}
         }
+    }
+
+    /**
+     * 从单门状态日志里取这个字段自己的 0/1 值（拿不到再退回 Open/Close 文字）。
+     * 返回 null 表示这行不是门状态数据，调用方必须原样跳过，不得当成关门。
+     */
+    private Boolean extractDoorStsValue(String line) {
+        if (line == null) return null;
+        Matcher m = P_DOOR_STS_VAL.matcher(line);
+        if (m.find()) return "1".equals(m.group(1));
+        if (line.contains("Open")) return Boolean.TRUE;
+        if (line.contains("Close") || line.contains("Closed")) return Boolean.FALSE;
+        return null;
     }
 
     /**
