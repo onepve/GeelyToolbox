@@ -1145,7 +1145,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         public void run() {
                             Toast.makeText(MainActivity.this, "自定义语音已成功替换！", Toast.LENGTH_SHORT).show();
                             if (webView != null) {
-                                webView.loadUrl("javascript:refreshVehicleAutoUI()");
+                                webView.evaluateJavascript("refreshVehicleAutoUI();", null);
                             }
                         }
                     });
@@ -1569,6 +1569,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                // 二次校验总闸：即便 HTTP 侧被旁路，执行前仍以车机本地开关为准
+                if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                    Toast.makeText(MainActivity.this, "ADB 授权通道已关闭，指令未执行", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if (autoExec) {
                     new Thread(new Runnable() {
                         @Override
@@ -3760,7 +3765,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
                         Toast.makeText(MainActivity.this, "已恢复出厂原声并释放存储", Toast.LENGTH_SHORT).show();
                         if (webView != null) {
-                            webView.loadUrl("javascript:refreshVehicleAutoUI()");
+                            webView.evaluateJavascript("refreshVehicleAutoUI();", null);
                         }
                     } catch (Exception ignored) {}
                 }
@@ -3792,7 +3797,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 mainHandler.post(() -> {
                     Toast.makeText(MainActivity.this, "已清空所有自定义音频并恢复官方原声", Toast.LENGTH_SHORT).show();
                     if (webView != null) {
-                        webView.loadUrl("javascript:refreshVehicleAutoUI()");
+                        webView.evaluateJavascript("refreshVehicleAutoUI();", null);
                     }
                 });
                 return true;

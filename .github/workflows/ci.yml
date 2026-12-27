@@ -88,6 +88,9 @@ jobs:
       # - name: Silent Window Gate (换挡/开门播报静默窗口 ≤5.8s · 退避封顶 · 缓冲按需)
       #   run: python3 scripts/check_silent_window.py
 
+      - name: Security Contracts Gate (8888 只绑局域网 · 禁跨域 · 外源描述禁裸 v-html · 桥只给随包页)
+        run: python3 scripts/check_security_contracts.py
+
       - name: Inject Tag Version & VersionCode (Tag-Driven, Dual Channel)
         if: startsWith(github.ref, 'refs/tags/')
         run: |

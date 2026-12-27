@@ -462,7 +462,6 @@ public class WebServer {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -523,7 +522,6 @@ public class WebServer {
         byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -576,7 +574,6 @@ public class WebServer {
                 "Content-Type: application/octet-stream\r\n" +
                 "Content-Length: " + fileLen + "\r\n" +
                 "Content-Disposition: attachment; filename=\"" + targetFile.getName().replace("\"", "_") + "\"; filename*=UTF-8''" + encodedName + "\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
 
@@ -717,12 +714,14 @@ public class WebServer {
         }
     }
 
+    /**
+     * 【2026-12-07】OPTIONS 预检响应。
+     * 原实现返回 Access-Control-Allow-Origin: *，允许同网段任意网页跨域调用
+     * /api/push_cmd 拿到车机 shell（零交互 CSRF）。现已删除全部 CORS 头：
+     * 手机页与车机界面都用相对路径（同源）访问，不需要跨域。
+     */
     private void handleOptions(OutputStream out) throws IOException {
         String header = "HTTP/1.1 204 No Content\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
-                "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                "Access-Control-Allow-Headers: Content-Type, x-file-name, x-chunk-offset, x-last-chunk, x-name-resolved, x-file-size, x-target-dir, x-rel-path, *\r\n" +
-                "Access-Control-Max-Age: 86400\r\n" +
                 "Content-Length: 0\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -936,7 +935,6 @@ public class WebServer {
                     "Content-Type: application/zip\r\n" +
                     "Content-Disposition: attachment; filename=\"voice_template.zip\"\r\n" +
                     "Content-Length: " + bytes.length + "\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(header.getBytes(StandardCharsets.UTF_8));
             out.write(bytes);
@@ -959,7 +957,6 @@ public class WebServer {
             String header = "HTTP/1.1 200 OK\r\n" +
                     "Content-Type: text/plain; charset=UTF-8\r\n" +
                     "Content-Length: " + bytes.length + "\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(header.getBytes(StandardCharsets.UTF_8));
             out.write(bytes);
@@ -1041,6 +1038,12 @@ public class WebServer {
 
         final String finalCmd = cmd.trim();
         final boolean finalAutoExec = autoExec;
+
+        // ADB 授权通道总闸：未开启时一律拒绝下发（手机端快捷指令与白名单放行共用同一开关）
+        if (!SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"ADB 授权通道已关闭，指令未下发\"}");
+            return;
+        }
         if (!finalCmd.isEmpty()) {
             mainHandler.post(new Runnable() {
                 @Override
@@ -1061,7 +1064,6 @@ public class WebServer {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
