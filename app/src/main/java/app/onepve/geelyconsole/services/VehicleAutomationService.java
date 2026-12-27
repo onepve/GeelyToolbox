@@ -134,6 +134,12 @@ public class VehicleAutomationService extends Service {
     private app.onepve.geelyconsole.hal.IVehiclePlatform cachedPlatform;
     private Thread logcatThread;
     private Process logcatProcess;
+    // 【对齐专用版 2026-12-14 实车日志 509706】挡位专用快速通道（详见 startGearFastChannel 注释）
+    private Thread gearFastThread;
+    private volatile Process gearFastProcess;
+    private volatile long gearFastLastFrameMs = 0;
+    /** 已处理的最新挡位帧的日志时间戳（毫秒），用来挡掉迟到的旧帧，绝不让它把挡位倒灌回上一个挡 */
+    private volatile long gearLastAcceptedStampMs = 0;
 
     // ═══ Logcat 通道稳定性治理 (v1.8.32-beta.3) ═══
     // 历史故障：-b all 让 logcat 子进程约 20ms 就退出，外层 while 每 2 秒无脑重建，
@@ -745,12 +751,32 @@ public class VehicleAutomationService extends Service {
 
         probe("QQ音乐AIDL预热请求已派出");
 
-        // 每次启动服务或开机时，显式复位用户手动暂停标记与单次行程锁
-        // 彻底根除因上一趟行程按了暂停，重启车机后 user_manually_paused_media 依然死锁在磁盘导致起步不放歌的 Bug！
-        getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
-                .edit().putBoolean("user_manually_paused_media", false).apply();
-        speedAutoplayTriggeredInTrip = false;
-        speedCustomActionTriggeredInTrip = false;
+        // 【对齐专用版 M6 修正】只有整车真正冷启动（开机轮次变化）才清「用户手动暂停音乐」标记。
+        // 原来每次 onCreate 无条件清零：START_STICKY 在进程被杀后重建服务时，会把车主
+        // 「我手动按了暂停」的意图抹掉，下一次车速达标就自动放歌，等于替车主按了播放。
+        SharedPreferences toolboxPrefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
+        long currentBootCount = readSystemBootCount();
+        long lastSeenBootCount = toolboxPrefs.getLong("last_seen_boot_count", -1L);
+        boolean isColdBoot = (currentBootCount > 0 && currentBootCount != lastSeenBootCount);
+        if (isColdBoot) {
+            // 整车重新上电 = 全新一趟出行，清掉上一趟遗留的暂停标记与行程锁
+            toolboxPrefs.edit()
+                    .putBoolean("user_manually_paused_media", false)
+                    .putLong("last_seen_boot_count", currentBootCount)
+                    .apply();
+            speedAutoplayTriggeredInTrip = false;
+            speedCustomActionTriggeredInTrip = false;
+            speedGateSelfHealLatched = false;
+            AppLogger.i("车身联动", "整车冷启动（开机轮次 " + lastSeenBootCount + " -> " + currentBootCount
+                    + "）：已复位手动暂停标记与单次行程锁");
+        } else {
+            // 同一趟开机周期内的进程重建：保留车主意图，绝不替车主按播放
+            if (currentBootCount > 0 && lastSeenBootCount != currentBootCount) {
+                toolboxPrefs.edit().putLong("last_seen_boot_count", currentBootCount).apply();
+            }
+            AppLogger.i("车身联动", "服务进程重建（开机轮次未变 " + currentBootCount
+                    + "）：保留车主手动暂停标记，不替车主按播放");
+        }
 
         // 初始化四大独立状态机
         doorStateManager = new DoorStateManager(this, voicePlayer);
@@ -1179,8 +1205,10 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("\"Vehicle_speed\"\\s*:\\s*\"?(\\d+)\"?");
     private static final Pattern P_IPK_INSTANT_SPEED =
             Pattern.compile("(?:onVehicleEventIpkSpeed[^0-9a-fA-F]*state=(?:0x)?([0-9a-fA-F]+)|VehId=Vehicle_IPK_Speed\\s+value=(?:0x)?([0-9a-fA-F]+)|INFO_ID_IPKINFO_INSTANT_SPEED.*?(?:funcValue\\((?:0x)?([0-9a-fA-F]+)\\)|value\\s*[:=]\\s*(?:0x)?([0-9a-fA-F]+)))");
+    // 【对齐专用版 2026-12-07 收紧】0x 前缀改为显式分组：带 0x 按十六进制解析，不带的按十进制解析
+    // （原来 0x 可选 + 一律按十六进制，日志里若出现十进制脏值如 value=12 会被当 0x12 → 误判成 D 挡）。
     private static final Pattern P_VEHICLE_GEAR =
-            Pattern.compile("VehId=Vehicle_Gear\\s+value=(?:0x)?([0-9a-fA-F]{1,4})");
+            Pattern.compile("VehId=Vehicle_Gear\\s+value=(?:(0)[xX])?([0-9a-fA-F]{1,4})");
     private static final Pattern P_FUNVALUE =
             Pattern.compile("funValue\\((?:0x)?([0-9a-fA-F]+)\\)");
     private static final Pattern P_IPK_TOTAL_ODO =
@@ -1353,6 +1381,7 @@ public class VehicleAutomationService extends Service {
             }
         }, "VehicleLogcatReader");
         logcatThread.start();
+        startGearFastChannel();
     }
 
 
@@ -1712,10 +1741,189 @@ public class VehicleAutomationService extends Service {
 
 
 
+    /**
+     * 读取系统开机轮次（每整机重启一次 +1）。
+     * 用途：区分「整车冷启动」与「同一趟开机里服务进程被杀后重建」。
+     * 读不到返回 0，调用方按「无法判定」保守处理（保留车主意图）。
+     */
+    private long readSystemBootCount() {
+        try {
+            return android.provider.Settings.Global.getInt(getContentResolver(),
+                    android.provider.Settings.Global.BOOT_COUNT);
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    /**
+     * 判定一行 logcat 是否本应用自己打的日志（只看 TAG 位置，不看消息正文）。
+     * logcat 标准行格式：MM-DD HH:MM:SS.mmm  进程号  线程号  级别/TAG(进程号): 消息
+     * 例如：12-07 08:29:07.831  1773  1773 I/GeelyToolbox_Logger( 1773): [系统启动] ...
+     * 本应用日志 TAG 统一以 GeelyToolbox 开头（Logger / Boot / FgDetector / IdleSS / ApkProvider）。
+     */
+    private static boolean isOwnAppLogLine(String line) {
+        int slash = line.indexOf('/');
+        if (slash < 0 || slash + 1 >= line.length()) return false;
+        int paren = line.indexOf('(', slash + 1);
+        if (paren < 0) return false;
+        String tag = line.substring(slash + 1, paren).trim();
+        return tag.startsWith("GeelyToolbox");
+    }
+
+    /**
+     * 【对齐专用版 2026-12-14 实车日志 509706】挡位专用快速通道。
+     *
+     * 为什么必须有：主通道要把 logcat 全量抄进内存缓冲供抓包取证（约 1200 行/秒，洪峰 1900 行/秒），
+     * CPU 被抢占时挡位帧会滞后 1~4 秒才被解析，表现为「挂了 D 半天才报前进挡」，更糟的是
+     * 滞后处理的旧帧会把挡位倒灌回上一个挡（先报 D，再被迟到的旧 N 帧改回空挡）。
+     * 本通道只订阅挡位相关标签（ecarx_avm_state + InteractiveServiceImpl），流量极小、响应毫秒级。
+     *
+     * 三条安全设计：
+     *   1) 时间栅栏：开流前环形缓冲里的历史挡位帧一律丢弃（禁止回放开机前的旧挡位）；
+     *   2) 让路规则：本通道活着且 10 秒内确实收到过挡位帧时，主通道跳过挡位解析；
+     *   3) 本通道 10 秒没收到挡位帧（标签改名/进程被杀/其它车型没有这两个标签），
+     *      主通道自动接管，行为回到改造前完全一致 —— 多车型零影响。
+     */
+    private void startGearFastChannel() {
+        if (gearFastThread != null && gearFastThread.isAlive()) return;
+
+        gearFastThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (isRunning) {
+                    Process p = null;
+                    try {
+                        // 时间栅栏：只放行「本通道开流之后」的挡位帧，禁止回放环形缓冲里的旧挡位
+                        final String streamStartStamp = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+                                .format(new java.util.Date(System.currentTimeMillis()));
+                        ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "time", "-b", "all", "-s", "ecarx_avm_state:V", "InteractiveServiceImpl:V");
+                        pb.redirectErrorStream(true);
+                        p = pb.start();
+                        gearFastProcess = p;
+                        AppLogger.i("挡位与模式", "挡位快速通道已建立就绪（ecarx_avm_state + InteractiveServiceImpl，优先级最高）");
+
+                        BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()), 512);
+                        String line;
+                        boolean drained = false;
+                        while (isRunning && (line = reader.readLine()) != null) {
+                            if (line.indexOf("Vehicle_Gear") < 0 && line.indexOf("onDrivingStatusChanged") < 0) continue;
+                            if (!drained) {
+                                if (line.length() >= 18 && line.charAt(2) == '-' && line.charAt(5) == ' ') {
+                                    if (line.substring(0, 18).compareTo(streamStartStamp) < 0) continue;
+                                }
+                                drained = true;
+                            }
+                            gearFastLastFrameMs = android.os.SystemClock.elapsedRealtime();
+                            long frameLagMs = gearStampLagMs(line);
+                            // 阈值 1000ms：300ms 档记的都是常规波动，只留真正离谱的滞后做告警。
+                            if (frameLagMs > 1000) {
+                                AppLogger.i("挡位与模式", "挡位消息晚了 " + frameLagMs + " 毫秒才收到（车机时间与本机不同步），已按最新挡位处理");
+                            }
+                            parseLogLine(line);
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        gearFastProcess = null;
+                        if (p != null) p.destroy();
+                    }
+
+                    if (isRunning) {
+                        try {
+                            Thread.sleep(2000);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }, "GearFastChannel");
+        gearFastThread.setPriority(Thread.MAX_PRIORITY);
+        gearFastThread.start();
+    }
+
+    /** 挡位快速通道是否正在实时供货（10 秒内确实收到过挡位帧） */
+    private boolean isGearFastChannelFresh() {
+        return gearFastLastFrameMs > 0
+                && (android.os.SystemClock.elapsedRealtime() - gearFastLastFrameMs) < 10000L;
+    }
+
+    /**
+     * 把 logcat 行首的 "MM-dd HH:mm:ss.SSS" 换算成「距现在多少毫秒」，
+     * 用来量化挡位帧从车机发出到被我们拿到手究竟滞后多久。解析不出来返回 -1。
+     */
+    private static long gearStampLagMs(String line) {
+        try {
+            if (line.length() < 18 || line.charAt(2) != '-' || line.charAt(5) != ' ') return -1L;
+            int month = Integer.parseInt(line.substring(0, 2));
+            int day = Integer.parseInt(line.substring(3, 5));
+            int hour = Integer.parseInt(line.substring(6, 8));
+            int minute = Integer.parseInt(line.substring(9, 11));
+            int second = Integer.parseInt(line.substring(12, 14));
+            int milli = Integer.parseInt(line.substring(15, 18));
+            long now = System.currentTimeMillis();
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(now);
+            c.set(java.util.Calendar.MONTH, month - 1);
+            c.set(java.util.Calendar.DAY_OF_MONTH, day);
+            c.set(java.util.Calendar.HOUR_OF_DAY, hour);
+            c.set(java.util.Calendar.MINUTE, minute);
+            c.set(java.util.Calendar.SECOND, second);
+            c.set(java.util.Calendar.MILLISECOND, milli);
+            long lag = now - c.getTimeInMillis();
+            if (lag < -86400000L) lag += 31536000000L; // 跨年（12-31 → 01-01）
+            return lag;
+        } catch (Exception e) {
+            return -1L;
+        }
+    }
+
+    /**
+     * 挡位帧是否「迟到的旧帧」：日志时间戳早于已处理的最新挡位帧即丢弃，挡位绝不回退。
+     * 用途：快速通道的 driveMode 实时源先处理完（D 已播报），这批老帧后到只会把 D 拉回 N/R，必须挡掉。
+     * 时钟回拨超过 1 分钟（手动校准时间）时视为改基准、整行不作旧帧，避免永远拒收。
+     */
+    private boolean isStaleGearFrame(String line) {
+        try {
+            if (line.length() < 18 || line.charAt(2) != '-' || line.charAt(5) != ' ') return false;
+            int month = Integer.parseInt(line.substring(0, 2));
+            int day = Integer.parseInt(line.substring(3, 5));
+            int hour = Integer.parseInt(line.substring(6, 8));
+            int minute = Integer.parseInt(line.substring(9, 11));
+            int second = Integer.parseInt(line.substring(12, 14));
+            int milli = Integer.parseInt(line.substring(15, 18));
+            long now = System.currentTimeMillis();
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(now);
+            c.set(java.util.Calendar.MONTH, month - 1);
+            c.set(java.util.Calendar.DAY_OF_MONTH, day);
+            c.set(java.util.Calendar.HOUR_OF_DAY, hour);
+            c.set(java.util.Calendar.MINUTE, minute);
+            c.set(java.util.Calendar.SECOND, second);
+            c.set(java.util.Calendar.MILLISECOND, milli);
+            long stampMs = c.getTimeInMillis();
+            if (stampMs - now > 86400000L) stampMs -= 31536000000L; // 跨年同 gearStampLagMs
+            if (stampMs < gearLastAcceptedStampMs - 60000L) {
+                gearLastAcceptedStampMs = stampMs; // 时钟往回拨了 1 分钟以上：重建基准，不判旧帧
+                return false;
+            }
+            if (stampMs < gearLastAcceptedStampMs) {
+                AppLogger.i("挡位与模式", "收到一条更早的旧挡位消息（早 "
+                        + (gearLastAcceptedStampMs - stampMs) + " 毫秒），已忽略，挡位不回退");
+                return true;
+            }
+            gearLastAcceptedStampMs = stampMs;
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void parseLogLine(String line) {
         if (line == null || line.isEmpty()) return;
-        // 过滤本应用自身日志，避免 AppLogger 写 logcat 又被 logcat 守护线程读回形成风暴
-        if (line.contains("GeelyToolbox_Logger") || line.contains("GeelyConsole")) return;
+        // 过滤本应用自身日志，避免 AppLogger 写 logcat 又被 logcat 守护线程读回形成风暴。
+        // 【对齐专用版 2026-12-07 L8】只看 TAG 位置，不再整行模糊匹配：原来只要消息正文里
+        // 恰好带 GeelyConsole 字样的第三方日志也会被整行丢掉（含挡位/车门关键行）。
+        if (isOwnAppLogLine(line)) return;
         // 过滤声卡底层极高频状态轮询日志，防 logcat 管道积压引起时钟倒流误判
         if (line.contains("APM_AudioPolicyManager")) return;
 
@@ -1941,16 +2149,25 @@ public class VehicleAutomationService extends Service {
         int gearVal = -1;
 
         if (line.contains("VehId=Vehicle_Gear")) {
+            // 【对齐专用版 2026-12-14】挡位已由 GearFastChannel 实时处理时，主通道必须让路：
+            // 主通道要抄全量日志，CPU 被抢占时会滞后上秒，滞后处理的旧帧会把挡位倒灌回上一个挡
+            // （先报 D，再被滞后的旧 N 帧改回空挡）。只在「快速通道 10 秒内确实收到过挡位帧」时让路，
+            // 标签改名/进程被杀/其它车型没有该标签时自动回落到本通道，行为与改造前完全一致。
+            if (Thread.currentThread() != gearFastThread && isGearFastChannelFresh()
+                    && line.contains("ecarx_avm_state")) {
+                return;
+            }
             try {
                 Matcher m = P_VEHICLE_GEAR.matcher(line);
                 if (m.find()) {
-                    String hexStr = m.group(1);
+                    String hexStr = m.group(2);
+                    boolean isHexValue = m.group(1) != null;
                     // 【解析前先卡宽度】P_VEHICLE_GEAR 已限定 1~4 位十六进制，这里再挡一道，
                     // 超宽脏值直接记日志告警并弃用，不再交给 parseInt 抛异常被空 catch 吞掉。
                     if (hexStr.length() > 4) {
                         AppLogger.w("挡位与模式", "换挡报文十六进制宽度越界(" + hexStr.length() + " 位)，本行已弃用: " + hexStr);
                     } else {
-                        int rawHex = Integer.parseInt(hexStr, 16);
+                        int rawHex = Integer.parseInt(hexStr, isHexValue ? 16 : 10);
                         int low = rawHex & 0x0F;
                         if (low == 0x05) gearVal = 5;      // P 挡 (驻车)
                         else if (low == 0x04) gearVal = 4; // R 挡 (倒挡)
@@ -1988,6 +2205,11 @@ public class VehicleAutomationService extends Service {
         // （快速连拨的 N、D 直接缺帧），还会晚到 1~4 秒。只做补充信源，Vehicle_Gear 仍是主真源。
         // 其他车型若无该报文则本分支永远不命中，零影响。
         if (gearVal <= 0 && line.contains("onDrivingStatusChanged") && line.contains("driveMode:")) {
+            // 同上：快速通道已实时处理过这批 driveMode 帧时，主通道不再重复处理（避免旧帧倒灌）
+            if (Thread.currentThread() != gearFastThread && line.contains("InteractiveServiceImpl")
+                    && isGearFastChannelFresh()) {
+                return;
+            }
             if (line.contains("driveMode:D档")) gearVal = 2;       // 前进挡
             else if (line.contains("driveMode:N档")) gearVal = 3;  // 空挡
             else if (line.contains("driveMode:R档")) gearVal = 4;  // 倒车挡
@@ -2005,6 +2227,8 @@ public class VehicleAutomationService extends Service {
         }
 
         if (gearVal > 0) {
+            // 【对齐专用版 2026-12-15】迟到的旧挡位帧直接丢弃，挡位绝不回退
+            if (isStaleGearFrame(line)) return;
             handleGearSignal(gearVal);
             return;
         }
@@ -3116,6 +3340,17 @@ public class VehicleAutomationService extends Service {
             logcatThread.interrupt();
             logcatThread = null;
         }
+        // 挡位快速通道随服务一起收摊，杜绝孤儿 logcat 进程
+        if (gearFastProcess != null) {
+            try {
+                gearFastProcess.destroy();
+            } catch (Exception ignored) {}
+            gearFastProcess = null;
+        }
+        if (gearFastThread != null) {
+            gearFastThread.interrupt();
+            gearFastThread = null;
+        }
         if (ecarxKeyReceiver != null) {
             try {
                 unregisterReceiver(ecarxKeyReceiver);
@@ -3141,6 +3376,8 @@ public class VehicleAutomationService extends Service {
     // 车速与门控自动化中枢 (单次行程防抖闭环)
     // ==========================================
     private volatile boolean speedAutoplayTriggeredInTrip = false; // 单次行程车速自启锁：触发一次后永久闭锁，绝不重复触发
+    // 【对齐专用版 2026-12-14 日志 509706】门禁动态复核只放行门禁、不改挡位基准；一次性闩锁保证每次行程只记一条，不刷屏
+    private volatile boolean speedGateSelfHealLatched = false;
     private volatile boolean speedCustomActionTriggeredInTrip = false; // 单次行程自定义动作锁
     private final List<Runnable> pendingMusicRetryRunnables = new ArrayList<>(); // 音乐起播阶梯重试队列 (30s/60s/90s)
     private boolean gearD360Armed = false; // D挡起步360单次跃变武装锁 (初始闭锁，必须离开D挡切入非D挡后才武装，杜绝启动首包误调起)
@@ -3168,13 +3405,18 @@ public class VehicleAutomationService extends Service {
             // 物理铁律：车辆时速已稳步提升 (speed >= 15km/h)，在物理上绝不可能处于 P 挡驻车状态！
             // 此场景通常发生在冷启动起步前已挂入 D 挡，或车机开机启动期间漏收/未触发换挡瞬态报文。
             if (speed >= 15 && currentGear != 4) {
-                // 非明确倒车挡 (R挡/4)，且物理车速已达前进合理速度：判定挡位仍维持开机未刷新的陈旧缓存
-                AppLogger.i("车身联动", "【门禁动态复核】车速已达 " + speed + "km/h，挡位缓存异常维持【" + currentGear + "】，启动自愈纠偏放行前进自启");
-                if (gearStateMachine != null) {
-                    gearStateMachine.updateGear(2, false, prefs); // 静默校正为前进挡基准
+                // 【对齐专用版 2026-12-14 实车日志 509706 修正】原实现在这里调用 updateGear(2, false, prefs)，
+                // 把挡位状态机基准静默改成 D 挡。实测造成两处故障：
+                //   ① 空挡滑行（车速已过 15km/h）被误判成前进挡，挡位缓存从此撒谎；
+                //   ② 静默写入 1.6 秒后真正的 D 挡报文到达，被判「挡位没变」整条丢弃 →
+                //      车主永远听不到「前进挡」。
+                // 现在只放行「车速自启」这道门禁，绝不写挡位状态机 —— 真挡位只认 CAN 报文自证。
+                if (!speedGateSelfHealLatched) {
+                    speedGateSelfHealLatched = true;
+                    AppLogger.i("车身联动", "【门禁动态复核】车速已达 " + speed + "km/h，挡位缓存维持【" + currentGear
+                            + "】，本次行程放行前进自启（不改挡位基准，等 CAN 报文自证）");
                 }
-                lastGearPos = 2;
-                currentGear = 2;
+                currentGear = 2; // 仅供本次门禁判定，不落状态机
             } else {
                 return;
             }
@@ -3495,6 +3737,7 @@ public class VehicleAutomationService extends Service {
         cancelPendingMusicRetries(reason);
         speedAutoplayTriggeredInTrip = false;
         speedCustomActionTriggeredInTrip = false;
+        speedGateSelfHealLatched = false; // 新行程重新允许记一条门禁动态复核
         currentSpeedKmH = 0; // 驻车重置行程锁时，强制归零物理车速缓存，杜绝残留低速外溢
         getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
                 .edit().putBoolean("user_manually_paused_media", false).apply();

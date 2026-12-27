@@ -121,7 +121,7 @@
       >{{ logContent || '暂无日志记录...' }}</pre>
 
       <div class="shrink-0 flex items-center justify-between text-[13px] text-car-sub font-bold leading-snug">
-        <span class="min-w-0">这里只是看看车机现在在做什么（只读，不占存储）。行程日志会自动完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。</span>
+        <span class="min-w-0">这里只是看看车机现在在做什么（只读，不占存储）。行程日志默认关闭，要用时到「行程日志」页签点开「记录行程日志」；打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。</span>
         <span class="ml-4 shrink-0 whitespace-nowrap">最新日志在最上面，3 秒刷新</span>
       </div>
     </div>
