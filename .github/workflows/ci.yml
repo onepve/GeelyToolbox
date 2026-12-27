@@ -148,6 +148,11 @@ jobs:
       - name: Build Release APK (Verification)
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: JVM Regression Tests (纯 Java 自测)
+        # app/src/test 下是 main() 直跑的纯 Java 自测，没有 @Test，Gradle 的 test 任务不会执行它们，
+        # 所以这里显式编译并运行；依赖 R/BuildConfig 的用例借用上面 assembleRelease 生成的 class。
+        run: python3 scripts/run_jvm_tests.py
+
       - name: Copy & Rename APK
         run: |
           mkdir -p output
