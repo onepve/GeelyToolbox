@@ -61,6 +61,45 @@ CONTRACTS = [
  ('power-source-can-key-whitelist', JAVA+'services/VehicleAutomationService.java', 'BASE_FEATURE_WHITELIST',
   # 白名单没放行这两类日志行，上面的解析分支就是死代码。
   [r'"msg_event_carkey"', r'"msg_event_engine"'], []),
+ ('gear-fast-channel', JAVA+'services/VehicleAutomationService.java', 'private void startGearFastChannel()',
+  # 【2026-12-27 对齐专用版 12-14】挡位专用快速通道：主通道抄全量日志时挡位帧会滞后 1~4 秒，
+  # 旧帧还会把挡位倒灌回上一挡。必须带时间栅栏、10 秒没货自动回落主通道（其它车型零影响）。
+  [r'ecarx_avm_state:V', r'gearFastLastFrameMs', r'parseLogLine\(line\)'],
+  []),
+ ('gear-fast-channel-fallback', JAVA+'services/VehicleAutomationService.java', 'private boolean isGearFastChannelFresh()',
+  # 快速通道「新鲜」判定是其它车型的兜底开关：10 秒内没收到挡位帧就必须让主通道接管。
+  [r'gearFastLastFrameMs > 0', r'< 10000L'],
+  []),
+ ('gear-fast-channel-let-way', JAVA+'services/VehicleAutomationService.java', 'private void parseLogLine(String line)',
+  # 让路规则 + 迟到旧帧丢弃，两条缺一条就会挡位错乱/重复播报。
+  [r'Thread\.currentThread\(\) != gearFastThread', r'isGearFastChannelFresh\(\)', r'isStaleGearFrame\(line\)'],
+  []),
+ ('gear-stale-frame-drop', JAVA+'services/VehicleAutomationService.java', 'private boolean isStaleGearFrame(String line)',
+  # 迟到旧帧判定：日志时间戳早于已处理帧即丢弃（时钟回拨超 1 分钟则重建基准）。
+  [r'gearLastAcceptedStampMs', r'60000L'],
+  []),
+ ('speed-gate-no-gear-write', JAVA+'services/VehicleAutomationService.java', 'private void processVehicleSpeedAutomation',
+  # 【对齐专用版 12-14 日志 509706】门禁动态复核只放行车速自启，严禁再静默写挡位基准：
+  # 写了会把空挡滑行判成前进挡，还会让真正的 D 挡报文被判「没变」丢掉（听不到「前进挡」）。
+  [r'speedGateSelfHealLatched'],
+  [r'updateGear\(2,\s*false', r'lastGearPos = 2;']),
+ ('manual-pause-boot-count', JAVA+'services/VehicleAutomationService.java', 'public void onCreate()',
+  # 【对齐专用版 M6】只有整车冷启动（开机轮次变化）才清「手动暂停音乐」标记，
+  # 服务进程重建不得替车主按播放。
+  [r'readSystemBootCount\(\)', r'last_seen_boot_count', r'user_manually_paused_media', r'isColdBoot'],
+  []),
+ ('manual-pause-boot-count-read', JAVA+'services/VehicleAutomationService.java', 'private long readSystemBootCount()',
+  # 开机轮次真源：Settings.Global.BOOT_COUNT，读不到返回 0 保守处理。
+  [r'BOOT_COUNT', r'return 0L'],
+  []),
+ ('own-log-tag-filter', JAVA+'services/VehicleAutomationService.java', 'private static boolean isOwnAppLogLine(String line)',
+  # 【对齐专用版 12-07 L8】自身日志过滤只看 TAG 位置，整行模糊匹配会误丢第三方关键行。
+  [r'tag\.startsWith\("GeelyToolbox"\)'],
+  []),
+ ('own-log-tag-filter-used', JAVA+'services/VehicleAutomationService.java', 'private void parseLogLine(String line)',
+  # 过滤入口必须走 TAG 判定，不得退回整行 contains("GeelyConsole")。
+  [r'isOwnAppLogLine\(line\)'],
+  [r'line\.contains\("GeelyConsole"\)']),
  ('mode-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'private boolean isDrivingModeAllowed()',
   # 模式语音只认硬证据：发动机报文=3 / 车速>0 / 等级 2 锁存；等级 1 挡位旁证只给挡位语音用。
   [r'getIgnitionState\(\)', r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2'],

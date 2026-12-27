@@ -55,7 +55,7 @@ CARD_BUTTON_CONTRACTS = [
         "private void processVehicleSpeedAutomation",
         [r"speedAutoplayTriggeredInTrip = true;", r"isEngineRunning\(\)"],
         [],
-        "defe6c2ba46341bd55dc0aebf79027ae4c1131b9901d8914f4e80eb787885734"
+        "25265004a664c88fae468a549da25f442e64105e218129f2663bdc93fd9345f9"
     ),
     (
         "车身联动卡片", "音乐唤醒与方向盘下一曲派发完整实现硬哈希锁死 (triggerMusicAutoplay)",
