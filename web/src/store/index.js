@@ -407,9 +407,9 @@ export function closeModal(modalName) {
   }
 }
 
-// durationMs 默认 2200（普通一句话提示）。长文案告警（如 ADB 受限指引）需要传 10000，
-// 让车主有时间看完「进工程模式→关无线ADB→再打开」这套动作再消失。
-export function showToast(msg, kind = 'info', durationMs = 2200) {
+// durationMs 默认 5000（普通一句话提示，给足看清内容的时间）。长文案告警（如受限指引）
+// 可继续传更大的值（如 10000），让车主有时间看完多步操作指引再消失。
+export function showToast(msg, kind = 'info', durationMs = 5000) {
   store.toast.msg = msg;
   store.toast.kind = kind;
   store.toast.show = true;
