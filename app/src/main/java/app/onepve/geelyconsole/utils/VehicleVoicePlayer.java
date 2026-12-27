@@ -30,7 +30,7 @@ import android.util.Log;
  *
  * 仲裁架构 (v2)：对外公开 API (play/speakText/playCustomFile/stopCurrentVoice) 全部
  * 收敛进 VoiceArbiter 单线程仲裁状态机，彻底修复以下历史缺陷：
- *  - 低优先级 else 分支会打断 P0 (旧代码无差别 stopCurrentVoice)
+ *  - 低优先级 else 分支会打断正在播的高级语音 (旧代码无差别 stopCurrentVoice)
  *  - isPlaying() 在 prepare 阶段抛 IllegalStateException (不再参与仲裁判断)
  *  - 准备中的请求不占位 (PREPARING 态占位，抢占照常生效)
  *  - 过期队列回调会错清新会话 (generation 单调代数校验)
@@ -38,7 +38,7 @@ import android.util.Log;
  *  - 6s 超时把错误当完成 (超时是失败兜底，按 finish 处理并记录日志，出队照常衔接)
  *
  * 外部流避让：
- *  - 通话/VoIP/HFP：ExternalAudioDetector 检测，非 P0 全部闭嘴，P0 仅 best-effort。
+ *  - 通话/VoIP/HFP：ExternalAudioDetector 检测，一律闭嘴，不抢通话路由。
  *  - 蓝牙 A2DP 活跃时免申请焦点 (防 AVRCP 反向下发暂停手机播放)。
  *
  * 音频解析顺序保持不变：自定义台词 TTS > 自定义音频文件 > 主题包 > 外部目录 >
@@ -113,8 +113,10 @@ public class VehicleVoicePlayer {
     private Object activeFocusRequest = null;
     private Runnable focusReleaseRunnable = null;
 
-    // ---- 车规四级语音仲裁金字塔 (Priority Scheduling & Queue) ----
-    public static final int PRIORITY_P0_ALARM = 0;    // 极限高危安全警报 (手刹未拉、变速箱高温、机油低压) - 一票否决强杀
+    // ---- 车规三级语音仲裁金字塔 (Priority Scheduling & Queue) ----
+    // 【车主决策】原第四档 P0「极限高危安全警报」已连根拔除：它只服务于
+    // 「未挂P挡开门」一条提醒，却会霸道掐掉换挡与车门语音，正是车主听到的「互相抢」。
+    // 现在最高级是 P1；其余三档数值保持原值不动，不影响任何跨版本比对逻辑。
     public static final int PRIORITY_P1_ACTION = 1;   // 核心行车动作 (换挡、驾驶模式) - 瞬态覆盖响应
     public static final int PRIORITY_P2_DOOR = 2;     // 车身迎宾与车门 (车门开闭、后备箱) - 1条浅缓冲队列+3s超时丢弃
     public static final int PRIORITY_P3_ADVISORY = 3; // 舒适关怀 (方向盘未回正、低油量单次、超速) - 闲时顺延、遇忙丢弃
@@ -138,9 +140,9 @@ public class VehicleVoicePlayer {
     public static int resolveDefaultPriority(String voiceFileName) {
         if (voiceFileName == null) return PRIORITY_P2_DOOR;
         String fn = voiceFileName.toLowerCase();
-        if (fn.contains("alarm") || fn.contains("epb") || fn.contains("tcu") || fn.contains("oil")) {
-            return PRIORITY_P0_ALARM;
-        }
+        // 原「alarm/epb/tcu/oil → P0」分支随 P0 一并拔除。
+        // 这几个关键词原先只服务于「未挂P挡开门」提醒，该提醒连同音频资产已整体删除，
+        // 故此分支彻底移除，不会误伤任何现有播报。
         if (fn.contains("gear") || fn.contains("mode")) {
             return PRIORITY_P1_ACTION;
         }
@@ -431,8 +433,6 @@ public class VehicleVoicePlayer {
             return new String[]{"N挡", "当前空挡，注意溜车【N】", "挂入N挡", "空挡"};
         } else if ("gear_s".equalsIgnoreCase(baseName)) {
             return new String[]{"S挡", "运动挡", "挂入S挡", "运动模式挡"};
-        } else if ("gear_park_alarm".equalsIgnoreCase(baseName)) {
-            return new String[]{"未挂P挡警报", "停车请挂P挡", "请挂P挡", "挂P挡再下车"};
         } else if ("drive_mode_sport".equalsIgnoreCase(baseName) || "mode_sport".equalsIgnoreCase(baseName)) {
             return new String[]{"运动模式", "运动", "sport"};
         } else if ("drive_mode_comfort".equalsIgnoreCase(baseName) || "mode_comfort".equalsIgnoreCase(baseName)) {

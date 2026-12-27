@@ -120,7 +120,7 @@ def check_voice_skip_by_length(src_player):
     if not re.search(r"dest\.length\(\)\s*==\s*expected", body):
         FAILS.append(
             "syncBuiltinAssets 没有「dest.length() == expected 就跳过」的判断：\n"
-            "  这等于版本一变就无条件全量重写 25 个文件 404KB，正是升级后首次启动卡顿的来源。"
+            "  这等于版本一变就无条件全量重写 24 个文件 404KB，正是升级后首次启动卡顿的来源。"
         )
     if "skipped" not in body:
         FAILS.append("syncBuiltinAssets 没有统计跳过数量（skipped），无法确认跳过逻辑真的生效")
