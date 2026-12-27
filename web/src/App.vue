@@ -231,8 +231,24 @@ import FuelDefaultsModal from './components/modals/FuelDefaultsModal.vue';
 import AllAppsModal from './components/modals/AllAppsModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 
-import { store, bridge, openModal, recordActiveNav, refreshOilPrices, initOilPersistentSettings, normalizeNav } from './store';
+import { store, bridge, recordActiveNav, refreshOilPrices, initOilPersistentSettings, normalizeNav, hideToast } from './store';
 import { initTheme, applyTheme, quickToggleDayNight } from './theme/themes';
+
+// 提示胶囊出现后，任意点击/触摸屏幕立即收起（提示本身 pointer-events-none，
+// 点击照常穿透到底下按钮，不会挡住操作）。延迟 250ms 再挂监听，
+// 避免刚触发提示的那一次点击把提示自己关掉。
+let toastDismissOff = null;
+watch(() => store.toast.show, (on) => {
+  if (toastDismissOff) { toastDismissOff(); toastDismissOff = null; }
+  if (!on) return;
+  let timer = null;
+  const h = () => hideToast();
+  timer = setTimeout(() => { window.addEventListener('pointerdown', h, true); }, 250);
+  toastDismissOff = () => {
+    clearTimeout(timer);
+    window.removeEventListener('pointerdown', h, true);
+  };
+});
 
 // 错峰预热队列：优先用 requestIdleCallback（浏览器空闲时段），
 // 老 WebView 没有就退回 setTimeout，保证不抢首屏主线程。
