@@ -369,7 +369,7 @@ public class WebServer {
     /** 绑定 IP 变化后通知界面刷新显示的车机 IP */
     private void notifyBoundIpChanged() {
         try {
-            Intent intent = new Intent("app.onepve.geely2022.ACTION_WEB_SERVER_BOUND_IP");
+            Intent intent = new Intent("app.onepve.geelyconsole.ACTION_WEB_SERVER_BOUND_IP");
             intent.putExtra("ip", boundIp == null ? "" : boundIp);
             intent.putExtra("port", PORT);
             intent.setPackage(context.getPackageName());
@@ -532,7 +532,7 @@ public class WebServer {
     }
 
     private void handleApiStatus(OutputStream out) throws IOException {
-        app.onepve.geely2022.hal.IVehiclePlatform platform = app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
+        app.onepve.geelyconsole.hal.IVehiclePlatform platform = app.onepve.geelyconsole.hal.VehiclePlatformFactory.getPlatform(context);
         String pCode = platform != null ? platform.getPlatformCode() : "COOL";
         String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
 
@@ -1334,7 +1334,7 @@ public class WebServer {
             }
             String html = out.toString(StandardCharsets.UTF_8.name());
             // 注入车型平台元数据
-            app.onepve.geely2022.hal.IVehiclePlatform platform = app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
+            app.onepve.geelyconsole.hal.IVehiclePlatform platform = app.onepve.geelyconsole.hal.VehiclePlatformFactory.getPlatform(context);
             String pCode = platform != null ? platform.getPlatformCode() : "COOL";
             String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
 
