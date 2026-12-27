@@ -42,6 +42,10 @@ CONTRACTS = [
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
   [r'if\s*\(lastEngineState == 3\)', r'latchIgnition\(2, ', r'clearIgnitionLatch\(', r'return ignitionLatched'],
   [r'latestBatteryVoltage\s*>=\s*13\.2f', r'lastPowerMode == 1 \|\| lastKeyState == 2']),
+ ('mode-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'private boolean isDrivingModeAllowed()',
+  # 模式语音只认硬证据：发动机报文=3 / 车速>0 / 等级 2 锁存；等级 1 挡位旁证只给挡位语音用。
+  [r'getIgnitionState\(\)', r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2'],
+  [r'lastKeyState == 2\) return true', r'ign == IGN_IDLE \|\| ign == IGN_DRIVE\)\s*return true']),
  ('media-playing-no-audio-fallback', JAVA+'services/VehicleAutomationService.java', 'public boolean isAnyMediaPlaying()',
   [r'MEDIA_SESSION_SERVICE',r'STATE_PLAYING'], [r'isMusicActive']),
  ('idle-clamp', JAVA+'utils/IdleScreensaverManager.java', 'public static int clampSeconds(int v)',
