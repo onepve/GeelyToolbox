@@ -31,6 +31,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -58,8 +59,11 @@ import app.onepve.geelyconsole.utils.IdleScreensaverManager;
 import app.onepve.geelyconsole.utils.VehicleConfigHelper;
 import app.onepve.geelyconsole.utils.AppFilterUtils;
 import app.onepve.geelyconsole.utils.SystemUtils;
-import app.onepve.geelyconsole.utils.SystemUtils.OnUploadProgressListener;
-import app.onepve.geelyconsole.utils.SystemUtils.LogDumpProgressListener;
+import app.onepve.geelyconsole.utils.LogArchive;
+import app.onepve.geelyconsole.utils.TripLogRecorder;
+import app.onepve.geelyconsole.utils.VehicleIdentity;
+import app.onepve.geelyconsole.utils.WakeLogStore;
+import app.onepve.geelyconsole.utils.LogArchive.OnUploadProgressListener;
 import app.onepve.geelyconsole.utils.ThemePatcher;
 import app.onepve.geelyconsole.utils.VehicleVoicePlayer;
 import app.onepve.geelyconsole.utils.PrefUtils;
@@ -473,6 +477,16 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setBackgroundColor(0xFF0A0D14);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // 真有人用手指点了车机屏幕：这一趟就从「纯唤醒」升格成「上车 · 用车机」（只记第一次，不拦事件）
+        webView.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                try {
+                    TripLogRecorder.markUserActivity("点屏幕");
+                } catch (Throwable ignored) {
+                }
+            }
+            return false;
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -1743,6 +1757,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 } catch (Throwable ignored) {}
                 obj.put("trim_name", SystemUtils.getVehicleTrimName(MainActivity.this));
                 obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
+                // 【2026-12-27 第四批】车窗语音播报只在车机自报 SX11A3（缤越 COOL 2022）时可用；
+                // 通用版靠这个开关决定车身页要不要露出「车窗」页签
+                try {
+                    obj.put("window_voice_supported", VehicleIdentity.supportsWindowVoice());
+                } catch (Throwable ignored) {
+                    obj.put("window_voice_supported", false);
+                }
                 // 真实屏幕参数：每次启动只采一次，之后复用缓存（与 pushDeviceInfoToWeb 同步）
                 org.json.JSONObject scr = ensureScreenInfoOnce(ver);
                 if (scr != null) {
@@ -1879,17 +1900,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 obj.put("size", AppLogger.getLogFileSizeStr());
                 return obj.toString();
             });
-        }
-
-        @JavascriptInterface
-        public String getLogModuleSwitches() {
-            return AppLogger.getAllModuleSwitchesJson();
-        }
-
-        @JavascriptInterface
-        public boolean setLogModuleSwitch(String module, boolean enabled) {
-            AppLogger.setModuleEnabled(module, enabled);
-            return true;
         }
 
         @JavascriptInterface
@@ -3224,49 +3234,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         @JavascriptInterface
-        public String getDiagnosticLogMetadata() {
-            JSONObject res = SystemUtils.getExistingDiagnosticLog(MainActivity.this);
-            return res != null ? res.toString() : "{\"exists\":false}";
-        }
-
-        @JavascriptInterface
-        public String dumpFullSystemLogcat() {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    final JSONObject res = SystemUtils.dumpFullSystemLogcat(MainActivity.this, new LogDumpProgressListener() {
-                        @Override
-                        public void onProgress(final int percent, final String message) {
-                            mainHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (webView != null) {
-                                        String js = String.format(java.util.Locale.US,
-                                            "if (window.onLogDumpProgress) window.onLogDumpProgress(%d, '%s');",
-                                            percent, message.replace("'", "\\'"));
-                                        webView.evaluateJavascript(js, null);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            boolean ok = res.optBoolean("success", false);
-                            String msg = res.optString("message", "日志打包完成");
-                            showToast(ok ? ("✓ " + msg) : ("❌ " + msg));
-                            if (webView != null) {
-                                webView.evaluateJavascript("if (window.onLogcatDumpFinished) window.onLogcatDumpFinished(" + res.toString() + ");", null);
-                            }
-                        }
-                    });
-                }
-            }, "AsyncLogcatDump").start();
-            return "{\"success\":true,\"message\":\"已启动后台采集\"}";
-        }
-
-        @JavascriptInterface
         public String uploadDiagnosticLog(final String filePath) {
             return uploadDiagnosticLog(filePath, null);
         }
@@ -3276,7 +3243,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final JSONObject res = SystemUtils.uploadDiagnosticLog(MainActivity.this, filePath, customCode, new OnUploadProgressListener() {
+                    final JSONObject res = LogArchive.uploadDiagnosticLog(MainActivity.this, filePath, customCode, new OnUploadProgressListener() {
                         @Override
                         public void onProgress(final int percent, final long uploadedBytes, final long totalBytes, final String statusText) {
                             mainHandler.post(new Runnable() {
@@ -3301,6 +3268,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             String code = res.optString("code", "");
                             boolean isWeak = res.optBoolean("isWeakNetworkConfirmed", false);
                             if (ok) {
+                                try {
+                                    String base = new File(filePath).getName();
+                                    if (base.startsWith("行程日志_")) {
+                                        TripLogRecorder.recordUploaded(base, code);
+                                    }
+                                } catch (Throwable ignored) {
+                                }
                                 if (isWeak) {
                                     showToast("✓ 日志数据已送达云端，识别码: " + code);
                                 } else {
@@ -3317,6 +3291,116 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             }, "AsyncLogUpload").start();
             return "{\"success\":true,\"message\":\"已发起后台上传\"}";
+        }
+
+        // ---- 【2026-12-18 行程日志】按行程组织的长日志列表 / 打包 / 删除 ----
+        @JavascriptInterface
+        public String listTripLogs() {
+            return safeCall("[]", () -> TripLogRecorder.listAsJson());
+        }
+        @JavascriptInterface
+        public String zipTripLog(final String dirName) {
+            return safeCall("{\"started\":false,\"message\":\"打包没启动起来\"}", () -> TripLogRecorder.startZip(dirName, new TripLogRecorder.ZipListener() {
+                @Override
+                public void onProgress(final int percent, final String message) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (webView != null) {
+                                String js = String.format(java.util.Locale.US,
+                                        "if (window.onTripZipProgress) window.onTripZipProgress(%d, '%s');",
+                                        percent, message == null ? "" : message.replace("'", "\\'"));
+                                webView.evaluateJavascript(js, null);
+                            }
+                        }
+                    });
+                }
+                @Override
+                public void onFinished(final JSONObject res) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            boolean ok = res.optBoolean("success", false);
+                            if (webView != null) {
+                                // 界面自己会弹提示，这里不再重复弹一次系统提示，避免双响
+                                webView.evaluateJavascript("if (window.onTripZipFinished) window.onTripZipFinished(" + res.toString() + ");", null);
+                            } else {
+                                showToast(ok ? ("✓ " + res.optString("message", "打包好了")) : ("❌ " + res.optString("message", "打包失败")));
+                            }
+                        }
+                    });
+                }
+            }));
+        }
+        @JavascriptInterface
+        public String getTripLogEnabled() {
+            return safeCall("{\"enabled\":false,\"recording\":false}", () -> {
+                TripLogRecorder.attach(MainActivity.this);
+                return TripLogRecorder.enabledStateJson();
+            });
+        }
+        @JavascriptInterface
+        public String setTripLogEnabled(boolean enabled) {
+            return safeCall("{\"enabled\":false}", () -> {
+                TripLogRecorder.attach(MainActivity.this);
+                String res = TripLogRecorder.setEnabled(enabled);
+                // 打开后立刻在当前这趟生效：已在点火行驶中就从这一刻开始记，停车通电就开预行程
+                if (enabled) {
+                    try {
+                        if (VehicleAutomationService.isEngineRunningForBridge()) {
+                            TripLogRecorder.markIgnition("手动打开行程日志（已在点火状态）");
+                        } else {
+                            TripLogRecorder.startPreTrip(MainActivity.this);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    res = TripLogRecorder.enabledStateJson();
+                }
+                return res;
+            });
+        }
+        @JavascriptInterface
+        public String deleteTripLog(String dirName) {
+            return safeCall("{\"success\":false,\"message\":\"没删掉\"}", () -> TripLogRecorder.deleteTrip(dirName));
+        }
+        @JavascriptInterface
+        public String clearTripLogs() {
+            return safeCall("{\"success\":false,\"message\":\"没清掉\"}", () -> TripLogRecorder.clearAllTripLogs());
+        }
+        // ---- 【2026-12-24 唤醒记录】只读这张表：时间 / 持续 / 结果 ----
+        @JavascriptInterface
+        public String listWakeLogs(int days) {
+            return safeCall("{\"days\":7,\"total\":0,\"items\":[],\"lastWake\":null}",
+                    () -> WakeLogStore.listJson(days));
+        }
+        @JavascriptInterface
+        public String clearWakeLogs() {
+            return safeCall("{\"success\":false,\"message\":\"没清掉\"}", () -> WakeLogStore.clear());
+        }
+        /** 打包最近一次纯唤醒的日志：目录被滚动清掉了就如实说。 */
+        @JavascriptInterface
+        public String zipLastWake() {
+            try {
+                String dir = WakeLogStore.lastWakeDir();
+                if (dir == null || dir.isEmpty()) {
+                    return "{\"started\":false,\"message\":\"最近一次唤醒的日志已经清掉了\"}";
+                }
+                TripLogRecorder.markUserActivity("打包唤醒日志");
+                return zipTripLog(dir);
+            } catch (Throwable t) {
+                return "{\"started\":false,\"message\":\"打包没启动起来\"}";
+            }
+        }
+        @JavascriptInterface
+        public void cancelTripZip() {
+            try {
+                TripLogRecorder.cancelZip();
+            } catch (Throwable ignored) {
+            }
+        }
+        @JavascriptInterface
+        public String getTripFreeSpace() {
+            return safeCall("{\"freeBytes\":-1}", () -> TripLogRecorder.freeSpaceJson());
         }
 
         @JavascriptInterface
@@ -4386,6 +4470,26 @@ public void importVoiceZipFromDownload(final String fileName) {
                         player.play("mode_eco.mp3", "经济");
                     } else if ("mode_sport".equals(type)) {
                         player.play("mode_sport.mp3", "运动");
+                    } else if ("window_fl".equals(type)) {
+                        player.play("window_fl_open.mp3", "主驾车窗已打开");
+                    } else if ("window_fl_close".equals(type)) {
+                        player.play("window_fl_close.mp3", "主驾车窗已关好");
+                    } else if ("window_fr".equals(type)) {
+                        player.play("window_fr_open.mp3", "副驾车窗已打开");
+                    } else if ("window_fr_close".equals(type)) {
+                        player.play("window_fr_close.mp3", "副驾车窗已关好");
+                    } else if ("window_rl".equals(type)) {
+                        player.play("window_rl_open.mp3", "左后车窗已打开");
+                    } else if ("window_rl_close".equals(type)) {
+                        player.play("window_rl_close.mp3", "左后车窗已关好");
+                    } else if ("window_rr".equals(type)) {
+                        player.play("window_rr_open.mp3", "右后车窗已打开");
+                    } else if ("window_rr_close".equals(type)) {
+                        player.play("window_rr_close.mp3", "右后车窗已关好");
+                    } else if ("window_all_open".equals(type)) {
+                        player.play("window_all_open.mp3", "车窗全都打开了");
+                    } else if ("window_all_close".equals(type)) {
+                        player.play("window_all_close.mp3", "车窗全都关好了");
                     } else if ("seatbelt".equals(type)) {
                         player.play("door_fr_close.mp3", "副驾已就坐，请系好安全带");
                     } else {

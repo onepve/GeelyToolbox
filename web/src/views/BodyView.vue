@@ -108,6 +108,82 @@
       </div>
     </div>
 
+    <!-- Tab 2.5: 车窗播报 —— 3 列 × 2 行六张等大卡，两排一起撑满整屏剩余高度：
+         左列是组级控制（上：车窗语音播报总开关，下：全部车窗合并句），
+         中列 = 主驾 / 左后，右列 = 副驾 / 右后。每张窗卡两格：打开 / 关好。 -->
+    <div v-if="mountedTabs.window && windowVoiceSupported" v-show="activeTab === 'window'" class="grid grid-cols-3 grid-rows-2 gap-4 items-stretch grow min-h-0">
+      <!-- 车窗语音总开关：整张卡就是开关，点卡片任意位置即切换；不再卡里再套一个按钮 -->
+      <div
+        @click="toggleWindowGate"
+        :class="[
+          'rounded-3xl border-2 flex flex-col bg-car-card border-car-border shadow-sm cursor-pointer select-none active:scale-[0.995] min-h-0',
+          windowGateOn ? 'border-l-[5px] border-l-car-accent' : ''
+        ]"
+      >
+        <div class="flex items-center justify-between px-5 py-2.5">
+          <div class="flex items-center space-x-2.5 min-w-0">
+            <span class="text-[22px] font-black text-car-text tracking-wide truncate">车窗语音播报</span>
+            <span class="px-2.5 py-0.5 text-[13.5px] font-black rounded-full bg-car-accent-bg text-car-accent shrink-0">
+              总开关
+            </span>
+          </div>
+          <div class="flex items-center space-x-2 shrink-0">
+            <span :class="['w-3 h-3 rounded-full', windowGateOn ? 'bg-car-accent' : 'bg-car-sub']"></span>
+            <span :class="['text-[17px] font-black', windowGateOn ? 'text-car-text' : 'text-car-sub']">
+              {{ windowGateOn ? '已开启' : '已关闭' }}
+            </span>
+          </div>
+        </div>
+        <div class="px-5 pb-4 flex-1 min-h-0 min-w-0 flex">
+          <div class="rounded-2xl p-4 bg-car-item flex-1 min-w-0 flex items-center">
+            <div class="text-[16px] text-car-sub font-bold leading-relaxed">
+              四个车窗和「全部车窗」的总闸门。点这张卡切换开关：关掉后车窗播报全部静音，各窗设置原样保留。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <VoiceGroupCard
+        v-for="w in [windowDefs[0], windowDefs[1]]"
+        :key="w.pos"
+        :title="w.title"
+        :tag="w.tag"
+        roomy
+        :cols="2"
+        :items="windowItemsOf(w.pos)"
+        @masterToggle="toggleWindowPair(w.pos)"
+        @toggleItem="toggleItemByVoiceKey"
+        @test="testVoice"
+        @custom="customVoiceByKey"
+      />
+
+      <VoiceGroupCard
+        title="全部车窗"
+        tag="四窗同时开关"
+        roomy
+        :cols="2"
+        :items="windowAllItems"
+        @masterToggle="toggleWindowAllPair"
+        @toggleItem="toggleItemByVoiceKey"
+        @test="testVoice"
+        @custom="customVoiceByKey"
+      />
+
+      <VoiceGroupCard
+        v-for="w in [windowDefs[2], windowDefs[3]]"
+        :key="w.pos"
+        :title="w.title"
+        :tag="w.tag"
+        roomy
+        :cols="2"
+        :items="windowItemsOf(w.pos)"
+        @masterToggle="toggleWindowPair(w.pos)"
+        @toggleItem="toggleItemByVoiceKey"
+        @test="testVoice"
+        @custom="customVoiceByKey"
+      />
+    </div>
+
     <!-- Tab: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
     <div v-if="mountedTabs.body" v-show="activeTab === 'body'" class="flex flex-col space-y-4">
       <VoiceGroupCard
@@ -333,11 +409,13 @@ import { useConfigModal } from '../composables/useConfigModal';
 const activeTab = ref('gear');
 // 页签面板常驻：首次点开才挂载，之后只切可见性，不再拆了重建。
 // 五个页签全是 v-if 的话，每切一次都要把整块表单重建、重新挂监听，老车机上就是一顿卡。
-const mountedTabs = ref({ gear: true, door: false, body: false, media: false, packs: false });
+const mountedTabs = ref({ gear: true, door: false, window: false, body: false, media: false, packs: false });
 watch(activeTab, (key) => { if (key) mountedTabs.value[key] = true; });
 const voiceTabs = computed(() => [
   { id: 'gear', name: '换挡与驾驶模式' },
   { id: 'door', name: store.vehicleAuto.voice_door_mode_universal === true ? '车门合并播报' : '车门分门播报' },
+  // 车窗页签只在车机自报 SX11A3（缤越 COOL 2022）时露出：别的车型后端不播报，摆出来只会误点
+  ...(windowVoiceSupported.value ? [{ id: 'window', name: '车窗' }] : []),
   { id: 'body', name: '尾门与引擎盖' },
   { id: 'media', name: '音乐音源优先级' },
   { id: 'packs', name: '专属语音包' }
@@ -470,7 +548,10 @@ const VOICE_KEY_SETTING_MAP = {
   door_close: 'voice_enable_door_universal_close'
 };
 function toggleItemByVoiceKey(voiceKey) {
-  toggleSetting(VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey));
+  const key = VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey);
+  toggleSetting(key);
+  // 车窗：总开关还关着就顺手打开，否则点了开也听不到播报
+  if (voiceKey.indexOf('window_') === 0 && store.vehicleAuto[key]) ensureWindowGateOn();
 }
 
 /** 通用：按语音名打开「换声音」二级弹窗 */
@@ -496,7 +577,17 @@ const CUSTOM_TITLES = {
   trunk_open: ['trunk_open', '后备箱打开'],
   trunk_close: ['trunk_close', '后备箱关闭'],
   hood_open: ['hood_open', '引擎盖打开'],
-  hood_close: ['hood_close', '引擎盖关闭']
+  hood_close: ['hood_close', '引擎盖关闭'],
+  window_fl: ['window_fl_open.mp3', '主驾车窗打开'],
+  window_fl_close: ['window_fl_close.mp3', '主驾车窗关好'],
+  window_fr: ['window_fr_open.mp3', '副驾车窗打开'],
+  window_fr_close: ['window_fr_close.mp3', '副驾车窗关好'],
+  window_rl: ['window_rl_open.mp3', '左后车窗打开'],
+  window_rl_close: ['window_rl_close.mp3', '左后车窗关好'],
+  window_rr: ['window_rr_open.mp3', '右后车窗打开'],
+  window_rr_close: ['window_rr_close.mp3', '右后车窗关好'],
+  window_all_open: ['window_all_open.mp3', '全部车窗打开'],
+  window_all_close: ['window_all_close.mp3', '全部车窗关好']
 };
 function customVoiceByKey(voiceKey) {
   const m = CUSTOM_TITLES[voiceKey];
@@ -619,6 +710,78 @@ function doorItemsOf(pos) {
 function toggleDoorAll(pos) {
   const gate = 'voice_gate_door_' + pos;
   setGroupAll(gate, !gateOn(gate));
+}
+
+// 【2026-12-27 第四批 · 通用版车型门禁】车窗播报只在车机自报 SX11A3（缤越 COOL 2022）时可用：
+// 后端 WindowStateManager 同样有这道门禁，前端只是不把页签摆给别的车型看。
+const windowVoiceSupported = computed(() => store.deviceInfo.window_voice_supported === true);
+
+// ---------- 车窗播报 ----------
+// 车窗语音总开关 voice_gate_window 是唯一闸门（默认关闭，只拦截、不回写子项）。
+// 四张窗卡每张两格（打开 / 关好）＝ 8 个开关；点卡头 = 该窗两格一起开 / 一起关（直接写这两个键）。
+// 打开任何车窗开关时若总开关还是关的，顺手把总开关打开，免得点了没声音。
+const windowDefs = [
+  { pos: 'fl', title: '主驾车窗', tag: '左前' },
+  { pos: 'fr', title: '副驾车窗', tag: '右前' },
+  { pos: 'rl', title: '左后车窗', tag: '左后' },
+  { pos: 'rr', title: '右后车窗', tag: '右后' }
+];
+const WINDOW_META = {
+  fl: { openLine: '主驾车窗已打开', closeLine: '主驾车窗已关好' },
+  fr: { openLine: '副驾车窗已打开', closeLine: '副驾车窗已关好' },
+  rl: { openLine: '左后车窗已打开', closeLine: '左后车窗已关好' },
+  rr: { openLine: '右后车窗已打开', closeLine: '右后车窗已关好' }
+};
+const windowGateOn = computed(() => store.vehicleAuto.voice_gate_window === true);
+function windowItemOn(key) {
+  return windowGateOn.value && !!store.vehicleAuto[key];
+}
+function ensureWindowGateOn() {
+  if (!windowGateOn.value) setSetting('voice_gate_window', true, '车窗语音播报总开关: 已开启');
+}
+function toggleWindowGate() {
+  const next = !windowGateOn.value;
+  const ok = bridge.call('setVehicleAutomationSetting', 'voice_gate_window', next);
+  if (ok !== true) {
+    showToast('车窗语音总开关保存失败，请重试', 'error');
+    return;
+  }
+  store.vehicleAuto.voice_gate_window = next;
+  showToast(next ? '车窗语音播报总开关: 已开启' : '车窗语音播报总开关: 已关闭（各窗设置已保留）');
+}
+function windowItemsOf(pos) {
+  const m = WINDOW_META[pos];
+  const ok = 'voice_enable_window_' + pos;
+  const ck = ok + '_close';
+  return [
+    { voiceKey: 'window_' + pos, settingKey: ok, label: '打开', line: m.openLine, active: windowItemOn(ok) },
+    { voiceKey: 'window_' + pos + '_close', settingKey: ck, label: '关好', line: m.closeLine, active: windowItemOn(ck) }
+  ];
+}
+function setWindowPair(keys, next) {
+  for (const k of keys) {
+    const ok = bridge.call('setVehicleAutomationSetting', k, next);
+    if (ok === true) store.vehicleAuto[k] = next;
+  }
+  if (next) ensureWindowGateOn();
+  showToast(next ? '这两个开关已一起打开' : '这两个开关已一起关闭');
+}
+function toggleWindowPair(pos) {
+  const ok = 'voice_enable_window_' + pos;
+  const ck = ok + '_close';
+  const next = !(store.vehicleAuto[ok] && store.vehicleAuto[ck]);
+  setWindowPair([ok, ck], next);
+  if (next) testVoice('window_' + pos);
+}
+const windowAllItems = computed(() => [
+  { voiceKey: 'window_all_open', settingKey: 'voice_enable_window_all_open', label: '全部打开', line: '车窗全都打开了', active: windowItemOn('voice_enable_window_all_open') },
+  { voiceKey: 'window_all_close', settingKey: 'voice_enable_window_all_close', label: '全部关好', line: '车窗全都关好了', active: windowItemOn('voice_enable_window_all_close') }
+]);
+function toggleWindowAllPair() {
+  const keys = ['voice_enable_window_all_open', 'voice_enable_window_all_close'];
+  const next = !(store.vehicleAuto[keys[0]] && store.vehicleAuto[keys[1]]);
+  setWindowPair(keys, next);
+  if (next) testVoice('window_all_open');
 }
 
 // ---------- 电动尾门 ----------

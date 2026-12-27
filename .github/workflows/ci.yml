@@ -203,9 +203,9 @@ jobs:
 
           # 4. 语音资产必须完整
           mp3 = [i for i in z.infolist() if i.filename.endswith('.mp3')]
-          print(f"  语音 mp3: {len(mp3)} 个（应 24）")
-          if len(mp3) != 24:
-              fail.append(f'语音数量异常: {len(mp3)} != 24')
+          print(f"  语音 mp3: {len(mp3)} 个（应 34）")
+          if len(mp3) != 34:
+              fail.append(f'语音数量异常: {len(mp3)} != 34')
 
           # 5. 前端资源必须在
           if 'assets/toolbox_ui.html' not in z.namelist():

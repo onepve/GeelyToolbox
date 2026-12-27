@@ -327,7 +327,7 @@
             </span>
             <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本助手是在【缤越 COOL 2022款】上开发和实测的，该车型功能可正常使用。
 其他吉利车型（帝豪、博越等）基础功能通用，但车型专属联动需先适配：
-请点击下方【抓取车机日志】把日志发给作者，由作者协助适配；也可自行借助 AI 工具，依据日志完成适配。</span>
+请点击下方【运行日志】，在「行车日志」里打开行程日志开关，跑一趟后打包发给作者，由作者协助适配；也可自行借助 AI 工具，依据日志完成适配。</span>
           </div>
         </div>
         <div class="w-full flex flex-wrap items-center -m-1.5">
@@ -347,7 +347,7 @@
             @click="doOpenLog"
             class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
           >
-            抓取车机日志
+            运行日志
           </button>
         </div>
       </FeatureCard>
@@ -903,7 +903,7 @@ function doOpenAbout() {
   openModal('about');
 }
 
-/** 抓取车机日志：复用现有日志弹窗 */
+/** 运行日志：复用现有日志弹窗（实时日志 / 行车日志 / 唤醒记录） */
 function doOpenLog() {
   openModal('log');
 }

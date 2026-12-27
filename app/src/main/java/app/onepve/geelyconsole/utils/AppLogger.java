@@ -33,27 +33,11 @@ public class AppLogger {
     private static final java.util.Map<String, Long> lastLogTime = new java.util.HashMap<>();
 
     private static android.content.Context appContext = null;
-    private static final String PREFS_LOG_SWITCHES = "log_module_switches";
-
     // 9 大领域核心业务采集开关（车主 2026-12-07：57 个散标签统一收敛为 9 个固定分类）
     private static final java.util.List<String> KNOWN_MODULES = java.util.Arrays.asList(
             "车身联动", "挡位与模式", "车门与尾门", "方控按键",
             "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统", "行程油耗");
 
-    private static final java.util.Map<String, Boolean> DEFAULT_MODULE_STATES = new java.util.HashMap<>();
-    static {
-        // 日志按需采集哲学：默认全关，按需开启（开机零日志、零磁盘 I/O 磨损、零日志风暴）
-        DEFAULT_MODULE_STATES.put("车身联动", false);
-        DEFAULT_MODULE_STATES.put("挡位与模式", false);
-        DEFAULT_MODULE_STATES.put("车门与尾门", false);
-        DEFAULT_MODULE_STATES.put("方控按键", false);
-        DEFAULT_MODULE_STATES.put("音频与蓝牙", false);
-        DEFAULT_MODULE_STATES.put("专车语音", false);
-        DEFAULT_MODULE_STATES.put("屏保与主题", false);
-        // 【2026-12-07】电源与系统升为开机自检基线，必须常驻（开机记录不受开关过滤）
-        DEFAULT_MODULE_STATES.put("电源与系统", true);
-        DEFAULT_MODULE_STATES.put("行程油耗", false);
-    }
 
     // 旧标签智能收敛映射表：杜绝散落的 40+ 标签脱离开关管控
     private static final java.util.Map<String, String> MODULE_MAPPING = new java.util.HashMap<>();
@@ -164,67 +148,16 @@ public class AppLogger {
         return appContext != null;
     }
 
+    /**
+     * 【2026-12-22 车主决定】九大分类全部常驻记录，开关整体下线。
+     * 原因：行程日志是从这条日志流逐行抄的，任何一个分类被关掉，那一趟行程就永久缺那几类，
+     * 车主拿着残缺的行程根本没法定位问题；开关留在界面上只会让人忘了开、白记一趟。
+     */
     public static boolean isModuleEnabled(String module) {
-        if (isSystemBaseline(module)) return true;
-        String norm = normalizeModule(module);
-        if (isSystemBaseline(norm)) return true;
-        if (appContext == null) {
-            Boolean def = DEFAULT_MODULE_STATES.get(norm);
-            return def != null && def;
-        }
-        Boolean def = DEFAULT_MODULE_STATES.get(norm);
-        try {
-            // 冷启动关键：服务先于界面启动时往往处于锁定引导阶段，
-            // 此时直读 CE 存储会抛 IllegalStateException，日志开关判定一崩，
-            // 整个启动取证就全丢了 —— 车主看到的是「开机没自启」，实际是自启了但没留下痕迹。
-            // 统一走可处理 Direct Boot 的读取入口。
-            android.content.SharedPreferences prefs =
-                    app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
-            if (prefs == null) return def != null && def;
-            if (prefs.contains(norm)) {
-                return prefs.getBoolean(norm, def != null && def);
-            }
-            // 【v1.8.36 补回】本版把八个记录开关的存放位置从 log_module_switches 换到了统一设置，
-            // 但没有搬旧值：老车主升级后，之前开过的开关全成孤儿，八项一起回落默认关闭，
-            // 应用自己的日志从此一条不写。这里做只读兜底——新位置没有就回老位置取，
-            // 不写任何东西（避免在读取路径上产生副作用）；车主一旦重新拨动开关，
-            // setModuleEnabled 会把值写进新位置，此后新位置优先。
-            try {
-                android.content.SharedPreferences legacy =
-                        appContext.getSharedPreferences(PREFS_LOG_SWITCHES, android.content.Context.MODE_PRIVATE);
-                if (legacy != null && legacy.contains(norm)) {
-                    return legacy.getBoolean(norm, def != null && def);
-                }
-            } catch (Throwable ignored) {
-                // Direct Boot 未解锁时读 CE 存储会抛异常，回落默认值即可
-            }
-            return def != null && def;
-        } catch (Throwable t) {
-            return def != null && def;
-        }
+        return true;
     }
 
-    public static void setModuleEnabled(String module, boolean enabled) {
-        if (appContext == null) return;
-        String norm = normalizeModule(module);
-        // 开机自检基线常驻：不允许通过接口关闭，否则开机记录丢失，问题无法排查
-        if (!enabled && isSystemBaseline(norm)) return;
-        android.content.SharedPreferences prefs = app.onepve.geelyconsole.utils.PrefUtils.getAppPreferences(appContext);
-        if (prefs == null) return;
-        prefs.edit().putBoolean(norm, enabled).apply();
-    }
 
-    public static String getAllModuleSwitchesJson() {
-        try {
-            org.json.JSONObject obj = new org.json.JSONObject();
-            for (String m : KNOWN_MODULES) {
-                obj.put(m, isModuleEnabled(m));
-            }
-            return obj.toString();
-        } catch (Exception e) {
-            return "{}";
-        }
-    }
 
     public static File getLogFile() {
         File downloadDir = SystemUtils.getAppDownloadDir();

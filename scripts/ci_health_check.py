@@ -646,7 +646,7 @@ else:
                 "mode_smart.mp3", "mode_comfort.mp3", "mode_eco.mp3", "mode_sport.mp3",
                 "door_fl.mp3", "door_fl_close.mp3", "door_fr.mp3", "door_fr_close.mp3",
                 "door_rl.mp3", "door_rr.mp3",
-                "trunk_open.mp3", "trunk_close.mp3", "README.txt"
+                "trunk_open.mp3", "trunk_close.mp3", "window_fl_open.mp3", "window_all_open.mp3", "README.txt"
             }
             missing = req_audios - zip_names
             if missing:

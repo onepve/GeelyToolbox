@@ -156,6 +156,18 @@ export const store = reactive({
   // 座舱联动设置
   vehicleAuto: {
     voice_master_switch: true, // 座舱车身语音总开关 (全车总闸，优先判定)
+    // 车窗语音（第四批）：总开关 + 四窗独立 + 全部车窗合并句，默认全部关闭，车主按需开启
+    voice_gate_window: false,
+    voice_enable_window_fl: false,
+    voice_enable_window_fl_close: false,
+    voice_enable_window_fr: false,
+    voice_enable_window_fr_close: false,
+    voice_enable_window_rl: false,
+    voice_enable_window_rl_close: false,
+    voice_enable_window_rr: false,
+    voice_enable_window_rr_close: false,
+    voice_enable_window_all_open: false,
+    voice_enable_window_all_close: false,
     wheel_master_switch: true, // 方向盘方控接管总开关 (独立生效，放行米小江)
     wheel_mapping_mode: 'preset', // 'preset' (标准卡片) | 'custom_list' (自定义列表)
     wheel_custom_mapping_list: '[]', // 模式 B 独立存储 JSON

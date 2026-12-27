@@ -1,8 +1,8 @@
 {
-  "voice_version": 23,
+  "voice_version": 24,
   "updated_at": "2026-12-27",
   "description": "吉利智驾车规级内置音频资产版本清单与哈希校验索引",
-  "total_files": 24,
+  "total_files": 34,
   "files": {
     "door_close.mp3": {
       "size": 8876,
@@ -99,6 +99,46 @@
     "trunk_open.mp3": {
       "size": 11324,
       "md5": "5966b7f8009851d9c94e26bc5d9d7b4d"
+    },
+    "window_all_close.mp3": {
+      "size": 10460,
+      "md5": "cf1e8cae1926c8b01ce417c617bde65d"
+    },
+    "window_all_open.mp3": {
+      "size": 10316,
+      "md5": "cdc01a97cbd7803a2a7f51f5a8eb59e5"
+    },
+    "window_fl_close.mp3": {
+      "size": 9884,
+      "md5": "f81401203fa0de12c275696baeff3a0d"
+    },
+    "window_fl_open.mp3": {
+      "size": 10172,
+      "md5": "173a332b29ba8e2cbabcc78c15834c0d"
+    },
+    "window_fr_close.mp3": {
+      "size": 10172,
+      "md5": "6b14a6b0a9fc67324cc381c3654e50cd"
+    },
+    "window_fr_open.mp3": {
+      "size": 10316,
+      "md5": "83526ddde89cb6827b98a325c44942cc"
+    },
+    "window_rl_close.mp3": {
+      "size": 9884,
+      "md5": "abfcafc6a8b493881d5158a55921f9f0"
+    },
+    "window_rl_open.mp3": {
+      "size": 10172,
+      "md5": "03f66badd76e1ccb18f582b03583c876"
+    },
+    "window_rr_close.mp3": {
+      "size": 10172,
+      "md5": "afd0de9e8f08c3db56258c38f96e41aa"
+    },
+    "window_rr_open.mp3": {
+      "size": 10316,
+      "md5": "faf14bbf91cf3ea09ab883af60beb2c2"
     }
   }
 }

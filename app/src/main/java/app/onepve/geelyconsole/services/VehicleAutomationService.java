@@ -56,7 +56,9 @@ import app.onepve.geelyconsole.utils.PrefUtils;
 import app.onepve.geelyconsole.utils.SteeringWheelKeyManager;
 import app.onepve.geelyconsole.utils.SystemUtils;
 import app.onepve.geelyconsole.utils.TrunkStateManager;
+import app.onepve.geelyconsole.utils.TripLogRecorder;
 import app.onepve.geelyconsole.utils.VehicleVoicePlayer;
+import app.onepve.geelyconsole.utils.WindowStateManager;
 
 /**
  * 吉利座舱自动化与智能联动常驻守护服务（替代第三方 TSK / Tasker）
@@ -382,6 +384,8 @@ public class VehicleAutomationService extends Service {
     private DoorStateManager doorStateManager;
     private TrunkStateManager trunkStateManager;
     private GearStateMachine gearStateMachine;
+    // 【2026-12-27 第四批】车窗开度播报（BCM 0x21030300 INFO_ID_WINDOW_*，只在本车 SX11A3 生效）
+    private WindowStateManager windowStateManager;
     private DriveModeManager driveModeManager;
 
     // 燃油管家实时底盘信号状态 (法定真源)
@@ -752,6 +756,10 @@ public class VehicleAutomationService extends Service {
         doorStateManager = new DoorStateManager(this, voicePlayer);
         doorStateManager.setListener((fl, fr, rl, rr) -> {
             if (fl == 1 && currentDoorFL == 0) {
+                // 【2026-12-18 行程日志】打开主驾驶车门＝行程结束（之后继续写到车机断电）
+                try {
+                    TripLogRecorder.markTripEnd("主驾门开启");
+                } catch (Throwable ignored) {}
                 checkParkGearOnDriverDoorOpen();
             }
             currentDoorFL = fl;
@@ -766,6 +774,8 @@ public class VehicleAutomationService extends Service {
         trunkStateManager.setListener(trunk -> {
             currentTrunk = trunk;
         });
+
+        windowStateManager = new WindowStateManager(this, voicePlayer);
 
         gearStateMachine = new GearStateMachine(this, voicePlayer);
         gearStateMachine.setListener(gear -> {
@@ -817,6 +827,13 @@ public class VehicleAutomationService extends Service {
         probe("偏好配置装载完成");
 
         registerPowerStateReceiver();
+        // 【2026-12-18 车主定】行程日志落盘：钥匙唤醒后助手自启即开预行程文件夹并开始写，
+        // 点火转正、主驾开门标记结束、写到车机断电。与 all.log 的内存环形缓冲互不相干。
+        try {
+            TripLogRecorder.startPreTrip(this);
+        } catch (Throwable e) {
+            Log.w(TAG, "Failed to start TripLogRecorder: " + e.getMessage());
+        }
         IVehiclePlatform currentPlatform = VehiclePlatformFactory.getPlatform(this);
         cachedPlatform = currentPlatform;
         cachedPlatformCode = currentPlatform != null ? currentPlatform.getPlatformCode() : "";
@@ -1112,6 +1129,10 @@ public class VehicleAutomationService extends Service {
 
                 if (realPowerOff) {
                     lastPowerMode = 0; // 真正熄火下电：强制锁定为 0
+                    // 【2026-12-18 行程日志】车机断电＝本次行程日志收尾（数据落盘、关文件）
+                    try {
+                        TripLogRecorder.shutdown("整车下电广播");
+                    } catch (Throwable ignored) {}
                     // 【双保险第2重】：熄火瞬间再次落盘最新快照
                     snapshotFuelStateOnStop("整车熄火下电广播");
                     // 行程彻底结束：复位单次行程加油判定锁，为下次点火重新就绪
@@ -1208,7 +1229,9 @@ public class VehicleAutomationService extends Service {
         "turnlight=", "camera_state:",
         // 9. 原车音频 DSP 监控与电瓶电压、油箱油位、仪表总里程
         "a2dp_player_", "mmodelbatteryvolt", "mmodelfuel", "fuel_level", "fuellevel", "0x11600407",
-        "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011"
+        "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011",
+        // 10. 车窗开度（四窗播报）
+        "info_id_window_"
     };
 
     // 运行时根据当前车型胶囊动态构建的白名单过滤数组（彻底物理隔离车型专属关键字，防互相串台与垃圾轮询）
@@ -1290,6 +1313,8 @@ public class VehicleAutomationService extends Service {
                                 // 【v1.8.36 补回】历史段的行不参与实时信号解析，但它们正是开机以来的
                                 // 历史录像，必须先进内存缓冲，抓包才有历史段可看。跨界那一行同样只抄一次。
                                 appendRawRing(line);
+                                // 【2026-12-18 行程日志】历史段只抄一次进本次行程（含开机至今的迎宾段）
+                                TripLogRecorder.appendLine(line, true);
                                 if (!bufferDrained) continue;
                             } else {
                                 // 【v1.8.36 补回】读线程把每一行原样抄进内存全量缓冲。
@@ -1299,6 +1324,8 @@ public class VehicleAutomationService extends Service {
                                 // 油量/挡位/方控这些靠读日志的信号整段丢失。
                                 appendRawRing(line);
                             }
+                            // 【2026-12-18 行程日志】实时行原样落进本次行程日志
+                            TripLogRecorder.appendLine(line, false);
                             parseLogLine(line);
                         }
                     } catch (Exception e) {
@@ -1736,6 +1763,11 @@ public class VehicleAutomationService extends Service {
                     return;
                 }
             } catch (Throwable ignored) {}
+        }
+
+        // 0.9 车窗开度（BCM 0x21030300 INFO_ID_WINDOW_*）：只喂车窗播报状态机
+        if (windowStateManager != null && line.contains("INFO_ID_WINDOW_")) {
+            windowStateManager.onLogLine(line);
         }
 
         // 1. 解析方向盘按键
@@ -2300,11 +2332,24 @@ public class VehicleAutomationService extends Service {
             AppLogger.diag("挡位与模式", "【点火锁存】" + (wasLatched ? "等级提升" : "确认点火")
                     + " | 等级=" + level + (level >= 2 ? "(硬证据·挡位与模式全放行)" : "(仅挡位旁证·模式仍静默)")
                     + " | 原因=" + reason);
+            if (level >= IGN_IDLE) {
+                // 【2026-12-18 行程日志】点火＝预行程转正
+                try {
+                    TripLogRecorder.markIgnition(reason);
+                } catch (Throwable ignored) {}
+            }
         }
     }
 
     /** 收到明确熄火证据时解除锁存，回到静默。 */
     private void clearIgnitionLatch(String reason) {
+        // 【1.0.117】熄火时刻与「点火锁存」解耦：锁存只是内存态，覆盖安装/进程重启后会归零
+        // （2026-12-22 实车 887543：17:53 覆盖安装后进程秒级重启，熄火时锁存已是 false，
+        // 结果这一趟的熄火时刻没落盘，页面一直挂「进行中」）。
+        // 熄火时刻只认「明确熄火证据」，由 TripLogRecorder 自己判有没有点火，重复调用无害。
+        try {
+            TripLogRecorder.markEngineOff(reason);
+        } catch (Throwable ignored) {}
         if (ignitionLatched) {
             ignitionLatched = false;
             ignitionLatchLevel = 0;
@@ -2918,9 +2963,16 @@ public class VehicleAutomationService extends Service {
     public void onDestroy() {
         super.onDestroy();
         snapshotFuelStateOnStop("服务销毁onDestroy");
+        // 【2026-12-18 行程日志】服务销毁＝本次行程日志收尾
+        try {
+            TripLogRecorder.shutdown("服务销毁onDestroy");
+        } catch (Throwable ignored) {}
         isRunning = false;
         instance = null;
         cancelPendingMusicRetries("服务销毁");
+        if (windowStateManager != null) {
+            windowStateManager.release();
+        }
         if (powerReceiver != null) {
             try {
                 unregisterReceiver(powerReceiver);

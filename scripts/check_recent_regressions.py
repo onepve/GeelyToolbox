@@ -201,7 +201,8 @@ def ui_border_density_contract(files):
         names = re.findall(r"name:\s*['\"]([^'\"]+)['\"]", block)
         statics = [n for n in names if '{' not in n and '$' not in n]
         ids = re.findall(r"id:\s*'([^']+)'", block)
-        if len(ids) != 5:
+        # 5 个固定页签 + 1 个按车型条件露出的「车窗」（只有车机自报 SX11A3 才显示）
+        if len(ids) != 6 or "windowVoiceSupported" not in block:
             out.append('ui-body-voicetabs-count')
         for must in ('换挡与驾驶模式', '尾门与引擎盖'):
             if must not in block:
@@ -374,20 +375,75 @@ def evaluate(files):
     # 日志脱敏必须覆盖真实世界写法（2026-11-12 430884 包实测 287 行残留明文坐标/设备号）：
     #   Location[gps 31.72,118.35]、lat=/lng= 简写、埋点 JSON 的 "latitude":、ecarx_device_id/distinct_id/pcode、MAC。
     # 只留 latitude=/longitude= 一种写法等于没脱敏 —— 车主隐私一旦上传不可撤回。
-    utils_src = files.get(JAVA+'utils/SystemUtils.java', '')
+    utils_src = files.get(JAVA+'utils/LogArchive.java', '')
     for pat in (r'PATTERN_LOCATION_OBJ', r'PATTERN_LATLNG_SHORT', r'PATTERN_DEVICE_FINGERPRINT',
                 r'PATTERN_MAC', r'PATTERN_IMEI', r'PATTERN_TRACK_UID', r'redactGpsCoord\('):
         if not re.search(pat, utils_src):
             failures.append('log-desensitize-coverage:' + pat)
     # 重新抓取日志时必须立刻作废旧包的「已上传」状态，并禁止在上传按钮上继续点开旧弹窗
+    # 【2026-12-22】日志体系收敛：一个弹窗「运行日志」两页签（实时日志 / 行程日志），
+    # 抓车机日志与诊断导出整条链路已删，行程打包/上传走 TripLogRecorder。
     logmodal = files.get('web/src/components/modals/LogModal.vue', '')
-    try:
-        if not re.search(r'logMeta\.value\.isUploaded\s*=\s*false', region(logmodal, 'function exportFullLogs()')):
-            failures.append('log-reexport-clears-uploaded')
-    except ValueError:
-        failures.append('log-reexport-clears-uploaded')
-    if len(re.findall(r'@click="openUploadConfirm"[^>]*:disabled="isExporting"', logmodal, re.S)) < 1:
-        failures.append('log-upload-button-disabled-while-exporting')
+    for pat in (r"zipTripLog", r"uploadDiagnosticLog", r"getTripLogEnabled", r"listTripLogs", r"cancelTripZip"):
+        if not re.search(pat, logmodal):
+            failures.append('logmodal-missing:' + pat)
+    for pat in (r"getDiagnosticLogMetadata", r"dumpFullSystemLogcat", r"openUploadConfirm", r"exportFullLogs"):
+        if re.search(pat, logmodal):
+            failures.append('logmodal-dead-diagnostic-ref:' + pat)
+    if 'web/src/components/modals/TripLogModal.vue' in files:
+        failures.append('triplogmodal-must-be-merged-into-logmodal')
+    trip_src = files.get(JAVA+'utils/TripLogRecorder.java', '')
+    for pat in (r"SLOT_COUNT\s*=\s*10", r"MIN_FREE_BYTES", r"pickSlot", r"cancelZip"):
+        if not re.search(pat, trip_src):
+            failures.append('triplog-missing:' + pat)
+    # 【2026-12-22 车主定】专用版（自用）行程日志默认关闭，要用时自己点开；开关一下线就不必留
+    if not re.search(r"KEY_ENABLED,\s*false", trip_src):
+        failures.append('triplog-default-must-be-off')
+    if re.search(r"KEY_ENABLED,\s*true", trip_src):
+        failures.append('triplog-default-on-regressed')
+    # 【2026-12-22 车主定】实时日志纯内存自动顶掉旧的，实时页的「清空」按钮与桥接整条删掉
+    # 【2026-12-22 车主加】行程日志页要一个「一键清空」调试按钮（正在记的这一趟不清），
+    # 所以这里只锁实时日志那条通道；行程的清空统一走 clearTripLogs。
+    if 'clearRunLog' in logmodal or '清空实时' in logmodal:
+        failures.append('logmodal-realtime-clear-should-be-removed')
+    if not re.search(r'askClearAll', logmodal) or not re.search(r'clearTripLogs', logmodal):
+        failures.append('logmodal-missing:clearTripLogs')
+    # 【2026-12-24 车主定】实时日志是给人看的，界面不许出现 T+（车主不懂）；
+    # 但代码层必须原样保留 T+ 取证时间轴（冷启动墙钟从 2010 跳变，只有它是可信主键）。
+    # 所以锁两条：核心 formatUptime 与原始拼接仍在；展示路径必须走剥离方法。
+    # 【2026-12-24 车主定】行程行内按钮按状态只留一条正路：已上传成功只显示「识别码」，
+    # 不许再同时出现「打包并上传」「上传」（车主点过打包并上传＝已自动传完，重复按钮会误导）。
+    if 'showZipAndUpload(row.t)' not in logmodal or 'showUpload(row.t)' not in logmodal or 'showZipOnly(row.t)' not in logmodal:
+        failures.append('trip-row-buttons-state-gate-missing')
+    if 'v-if="!row.t.zipped"' in logmodal:
+        failures.append('trip-row-buttons-old-zipped-condition-regressed')
+    if 'uploadedSnapshot' not in trip_src:
+        failures.append('triplog-uploaded-snapshot-flag-missing')
+    # 【2026-12-24 车主定】唤醒日志结果列只写「上车 · 已点火」，不许再带「出发」两个字
+    if "上车 · 已点火'" not in logmodal:
+        failures.append('wake-text-ignited-missing')
+    if '已点火出发' in logmodal or '已点火出发' in files.get('app/src/main/assets/toolbox_ui.html', ''):
+        failures.append('wake-text-ignited-chufa-should-be-removed')
+    # 【2026-12-24 车主定】纯唤醒判结果必须赶在把 doorOpenMs 补成结束时刻之前，
+    # 否则补完再判会把纯唤醒一律判成「用车机」，纯唤醒又混回行程列表（1.0.131 漏的根因）。
+    _trip_close = trip_src.find('resultDecided = resultOf(snap)')
+    _trip_pad = trip_src.find('doorOpenMs = endMs')
+    if 'resultDecided' not in trip_src or _trip_close < 0:
+        failures.append('triplog-result-decided-missing')
+    elif _trip_pad >= 0 and _trip_close > _trip_pad:
+        failures.append('triplog-result-decided-after-pad')
+    if 'int result = sum.optInt("result", -1)' not in trip_src:
+        failures.append('triplog-finalize-keeps-decided-result')
+    for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
+        if re.search(pat, trip_src):
+            failures.append('triplog-dead-ref:' + pat)
+    # 【2026-12-22 车主定】可写空间满 1 GB 按 GB 显示（「36.5 GB」），不满 1 GB 才退回 MB。
+    so_src = files.get(JAVA+'utils/StorageOps.java', '')
+    tl_src = files.get(JAVA+'utils/TripLogRecorder.java', '')
+    if 'formatFreeSpace' not in so_src or '%.1f GB' not in so_src:
+        failures.append('free-space-gb-format-missing')
+    if 'formatFreeSpace(free' not in tl_src:
+        failures.append('free-space-gb-not-wired:TripLogRecorder')
     # 车身信号轨迹必须是「状态变了才记」：430884 包实测 112 条同值心跳把真实开关门挤出了 260 条上限
     recorder = files.get(JAVA+'utils/KeySignalRecorder.java', '')
     try:
@@ -399,15 +455,49 @@ def evaluate(files):
         failures.append('signal-recorder-time-window-dedup-regressed')
     if not re.search(r'last\.equals\(value\)\)\s*\{\s*\n\s*LAST_AT\.put', rec_body):
         failures.append('signal-recorder-change-only-dedup')
-    # 日志跨度必须能兼容无 "beginning of" 段标记的内存环形缓冲 dump，否则 summary 恒为 0 被误判成采集故障
-    span_body = ''
-    try:
-        span_body = region(utils_src, 'private static double measureLogSpan(File all)')
-    except ValueError:
-        pass
-    if not re.search(r'!sawMarker\s*\|\|\s*inMain', span_body) or 'minStamp' not in span_body:
-        failures.append('log-span-marker-tolerant')
     failures.extend(log_slice_contract(utils_src))
+    # ===== 第四批 · 车窗语音（通用版是多车型产品：必须带车型门禁，只认车机自报 SX11A3）=====
+    wsm_src = files.get(JAVA + 'utils/WindowStateManager.java', '')
+    if not wsm_src:
+        failures.append('window-state-manager-missing')
+    for tok in ("COALESCE_MAX_MS", "pendingFirstAt", "removeCallbacks(flushRunnable)"):
+        if tok not in wsm_src:
+            failures.append('window-coalesce-sliding-missing:' + tok)
+    # 播报入口必须先过车型门禁：别的车型 / 车机没自报型号一律不播
+    if 'VehicleIdentity.supportsWindowVoice()' not in wsm_src:
+        failures.append('window-voice-vehicle-gate-missing')
+    try:
+        swv = region(files.get(JAVA + 'utils/VehicleIdentity.java', ''),
+                     'public static boolean supportsWindowVoice()')
+    except ValueError:
+        swv = ''
+        failures.append('vehicle-identity-window-gate-missing')
+    if swv and not ('isDefaultModelFallback()' in swv
+                    and 'DEFAULT_DEVICE_MODEL.equals(getCleanDeviceModel())' in swv):
+        failures.append('window-voice-gate-not-self-reported-only')
+    # 车窗播报默认关：前端默认值 / 原生下发默认值 都必须是 false，车主自己按需开
+    store_src = files.get('web/src/store/index.js', '')
+    for k in ("voice_gate_window", "voice_enable_window_fl", "voice_enable_window_all_close"):
+        if not re.search(k + r":\s*false", store_src):
+            failures.append('window-voice-default-should-be-off:' + k)
+    vch_src = files.get(JAVA + 'utils/VehicleConfigHelper.java', '')
+    for k in ("voice_gate_window", "voice_enable_window_fl", "voice_enable_window_all_close"):
+        if ('prefs.getBoolean("%s", false)' % k) not in vch_src:
+            failures.append('window-voice-config-default-should-be-off:' + k)
+    if '"voice_gate_window"' not in files.get(JAVA + 'utils/PrefUtils.java', ''):
+        failures.append('window-voice-pref-key-missing')
+    # 车窗页签只在识别到本车时露出，且模板受 windowVoiceSupported 门控
+    body_src = files.get('web/src/views/BodyView.vue', '')
+    if 'window_voice_supported' not in body_src or 'mountedTabs.window && windowVoiceSupported' not in body_src:
+        failures.append('window-tab-not-gated-by-vehicle')
+    # 语音资产：34 条 mp3（24 原有 + 10 车窗）与清单版本号一致
+    _root = Path(__file__).resolve().parents[1]
+    mp3s = sorted((_root/'app/src/main/assets/audio').glob('*.mp3'))
+    if len(mp3s) != 34:
+        failures.append('window-voice-asset-count:%d' % len(mp3s))
+    for k in ("window_fl_open.mp3", "window_all_open.mp3", "window_rr_close.mp3"):
+        if not (_root/'app/src/main/assets/audio'/k).exists():
+            failures.append('window-voice-asset-missing:' + k)
     failures.extend(ui_border_density_contract(files))
     failures.extend(dropdown_mutex_contract(files))
     failures.extend(fuel_input_replace_contract(files))
@@ -415,12 +505,19 @@ def evaluate(files):
 
 
 def log_slice_keywords(src, var):
-    """取出某一路切片 filterLogByKeywords 调用的实际关键词（剔除注释）。"""
-    m = re.search(var + r'\s*=\s*filterLogByKeywords\([^;]*?\);', src, re.S)
+    """取出某一路关键词常量的实际关键词（剔除注释）。
+
+    【2026-12-07】原实现从 filterLogByKeywords(...) 调用里取关键词；切片文件已精简掉，
+    关键词收敛为 WHEEL_KEYWORDS / DOOR_KEYWORDS / GEAR_KEYWORDS / BLUETOOTH_KEYWORDS 常量，
+    统计口径与原切片完全一致，校验规则不变。
+    """
+    alias = {'bt': 'BLUETOOTH'}   # btFile 历史简写 → 常量名 BLUETOOTH_KEYWORDS
+    const = alias.get(var.replace('File', ''), var.replace('File', '').upper()) + '_KEYWORDS'
+    m = re.search(const + r'\s*=\s*\{(.*?)\};', src, re.S)
     if not m:
         return None
-    body = re.sub(r'//[^\n]*', '', m.group(0))
-    return re.findall(r'"([^"]*)"', body[body.index('),') + 2:])
+    body = re.sub(r'//[^\n]*', '', m.group(1))
+    return re.findall(r'"([^"]*)"', body)
 
 
 def log_slice_contract(utils_src):
