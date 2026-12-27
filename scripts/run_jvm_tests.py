@@ -104,6 +104,12 @@ def main():
     try:
         for t in tests:
             name = os.path.basename(t)[: -len(".java")]
+            src = open(t, encoding="utf-8").read()
+            # 只跑 main() 直跑的自测；没有 main 的（含 @Test 的 JUnit 用例）留给 Gradle test 通道
+            if "static void main" not in src:
+                skipped.append((name, "无 main()，非本脚本负责的用例"))
+                print(f"[SKIP] {name} 没有 main()，跳过（JUnit/Gradle 通道）")
+                continue
             out = os.path.join(workdir, name)
             os.makedirs(out, exist_ok=True)
             cc = subprocess.run(
@@ -122,9 +128,17 @@ def main():
             text = (run.stdout or "") + (run.stderr or "")
             m = re.search(r"RESULT:\s*pass=(\d+)\s*fail=(\d+)", text)
             if not m:
-                skipped.append((name, "没有输出 RESULT 汇总"))
-                print(f"[SKIP] {name} 运行结束但没打印 RESULT 汇总（rc={run.returncode}）")
-                print("       " + text.strip().splitlines()[-1][:120] if text.strip() else "")
+                # 老格式：本仓部分自测打印「测试结果: 通过 N, 失败 M」
+                m = re.search(r"测试结果[:：]\s*通过\s*(\d+)\s*[,，]\s*失败\s*(\d+)", text)
+            if not m:
+                # 没有汇总行：rc==0 视为通过（例如只打印「CI GATE PASSED」的门禁型自测），rc!=0 记为失败
+                if run.returncode == 0:
+                    print(f"[ OK ] {name} 无汇总行，退出码 0 视为通过")
+                    continue
+                failed_tests.append((name, -1, run.returncode))
+                print(f"[FAIL] {name} 退出码 {run.returncode}（无汇总行）")
+                for line in text.splitlines()[-5:]:
+                    print("       " + line.strip()[:160])
                 continue
             p, f = int(m.group(1)), int(m.group(2))
             total_pass += p
@@ -149,7 +163,8 @@ def main():
                   "CI 里先构建 APK 再跑本脚本即可全部执行。")
     if failed_tests or total_fail:
         return 1
-    if skipped and gen:
+    hard_skip = [(n, r) for n, r in skipped if "无 main()" not in r]
+    if hard_skip and gen:
         # 有构建产物仍编译不过 → 说明测试与现码脱节，必须修，不能当没看见
         return 1
     return 0
