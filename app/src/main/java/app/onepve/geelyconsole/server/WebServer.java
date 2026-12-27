@@ -105,6 +105,21 @@ public class WebServer {
         this.callback = callback;
     }
 
+    /**
+     * 界面销毁时解绑回调：只有当前挂着的正是这个宿主才置空，
+     * 避免旧界面的 onDestroy 误清掉新界面刚挂上的回调。
+     * 解绑后手机端推送会如实回「车机界面还没准备好」，不再打进已销毁的界面。
+     */
+    public static void detachCallback(WebServerCallback callback) {
+        if (callback == null) return;
+        synchronized (sSharedLock) {
+            WebServer s = sSharedInstance;
+            if (s != null && s.callback == callback) {
+                s.callback = null;
+            }
+        }
+    }
+
     private WebServer(Context context, WebServerCallback callback) {
         this.context = context.getApplicationContext();
         this.callback = callback;
