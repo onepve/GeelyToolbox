@@ -58,8 +58,8 @@
  class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner duration-200"
         :class="[
           store.isNight 
-            ? 'bg-car-card border-2 border-car-border text-car-text shadow-black/80' 
-            : 'bg-car-item border-2 border-car-border text-car-text shadow-sm'
+            ? 'bg-car-card border-2 border-car-border text-car-log shadow-black/80' 
+            : 'bg-car-item border-2 border-car-border text-car-log shadow-sm'
         ]"
       >{{ logContent || '暂无日志记录...' }}</pre>
 
@@ -316,7 +316,7 @@
 
             <button 
               @click="confirmUpload"
- class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
+ class="min-h-[54px] px-8 rounded-2xl bg-car-solid hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
             >
               <span>{{ logMeta.isUploaded ? '重新上传该日志' : '立即上传并获取识别码' }}</span>
             </button>
@@ -327,7 +327,7 @@
           <div class="flex items-center justify-end w-full">
             <button 
               @click="closeUploadModal"
-              class="min-h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md"
+              class="min-h-[54px] px-10 rounded-2xl bg-car-solid text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md"
             >
               我已知晓并关闭
             </button>
@@ -344,7 +344,7 @@
             </button>
             <button 
               @click="confirmUpload"
-              class="min-h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer"
+              class="min-h-[54px] px-8 rounded-2xl bg-car-solid text-white font-black text-[16px] cursor-pointer"
             >
               重试上传
             </button>
