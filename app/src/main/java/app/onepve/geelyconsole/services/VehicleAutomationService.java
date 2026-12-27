@@ -1200,6 +1200,12 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("(?:funvalue|info_id_vpowerinfo_key_state|key_state)[^0-9a-f]*(?:0x)?([0-9a-f]+)");
     private static final Pattern P_ENGINE_STATE =
             Pattern.compile("(?:info_id_vpowerinfo_engine_state|engine_state)[^0-9]*(\\d+)");
+    /** 【2026-12-27 对齐专用版】钥匙档位真源：MSG_EVENT_CARKEY----iNewCanKey=N */
+    private static final Pattern P_CAN_KEY =
+            Pattern.compile("inewcankey=(-?\\d+)");
+    /** 【2026-12-27 对齐专用版】发动机真源：MSG_EVENT_ENGINE----engineState=N */
+    private static final Pattern P_CAN_ENGINE =
+            Pattern.compile("enginestate=(-?\\d+)");
     private static final Pattern P_BOOTUP_REASON =
             Pattern.compile("ap_power_bootup_reason[^0-9]*(\\d+)");
     private static final Pattern P_TURN_LIGHT =
@@ -1222,6 +1228,10 @@ public class VehicleAutomationService extends Service {
         // 5. 驾驶模式切换
         "dm_func_drive_mode", "dirvemode", "drivemode", "57049113", "0x287000eb", "91 09 02 00 05",
         // 6. 电源、点火、熄火与启停
+        // 【2026-12-27 对齐专用版】缤越 COOL 2022 真源是 ECarXPowerManagerService 的
+        // MSG_EVENT_CARKEY / MSG_EVENT_ENGINE；旧的 vpowerinfo / peps_powermode / key_state /
+        // engine_state 保留给其它车型兜底，收到过真源后自动让位（见 canKeySourceSeen / canEngineSourceSeen）。
+        "msg_event_carkey", "msg_event_engine",
         "vpowerinfo", "peps_powermode", "bootup_reason", "engine_state", "key_state", "onaccoff", "on_acc_off", "fuelconsumptionservice",
         // 7. Tasker 经典底层 CAN 信号通道
         "parsecandata",
@@ -2420,6 +2430,14 @@ public class VehicleAutomationService extends Service {
     private volatile int lastKeyRawByte = -1;
     /** 发动机报文原始值留证（0=停转 1=启动中 3=运转 255=熄火瞬间） */
     private volatile int lastEngineRaw = -1;
+    /**
+     * 【2026-12-27 对齐专用版】CAN 真源是否已出现（MSG_EVENT_CARKEY / MSG_EVENT_ENGINE）。
+     * 一旦收到过真源，旧的 vpowerinfo / key_state / engine_state 通道自动让位：
+     * 两套编码混用会把裸值 value(N) 里的字母当十六进制解析成脏档位（如 key=10），
+     * 导致熄火永远确认不了、点火锁存永不清除，熄火停车后档位与模式语音被误放行。
+     */
+    private volatile boolean canKeySourceSeen = false;
+    private volatile boolean canEngineSourceSeen = false;
     /** 驻车一次性重置锁：只在「刚挂入 P 挡」那一帧执行一次快照与行程重置 */
     private volatile boolean isParkedResetDone = false;
     /** 挡位静默同步日志去重：内容完全相同不重复打 */
@@ -2713,11 +2731,45 @@ public class VehicleAutomationService extends Service {
             if (l.contains("onaccoff") || l.contains("on_acc_off") || (l.contains("fuelconsumptionservice") && l.contains("accoff"))) {
                 return 0; // Tasker实车验证: FuelConsumptionServiceImpl onAccOff -> 车辆熄火下电
             }
+            // 登记/注销监听器行里没有数值，后面紧跟的是对象哈希（含数字），绝不能当电源状态解析
+            if (l.contains("registervaluechangelistener") || l.contains("unregistervaluechangelistener")
+                    || l.contains("removevaluechangelistener")) {
+                return -1;
+            }
+            // 【2026-12-27 对齐专用版】钥匙档位真源：MSG_EVENT_CARKEY----iNewCanKey=N
+            // 0=OFF 1=ACC 2=ON 4=点火过渡（踩刹车启动瞬间，按 ON 处理但留痕）
+            if (l.contains("msg_event_carkey")) {
+                canKeySourceSeen = true;
+                Matcher m = P_CAN_KEY.matcher(l);
+                if (m.find()) {
+                    int key = Integer.parseInt(m.group(1));
+                    lastKeyRawByte = key;
+                    if (key == 0) return 0;
+                    if (key == 1) return 1;
+                    if (key == 2 || key == 4) return 2;
+                    return -1; // 未知档位明确不认，绝不猜
+                }
+                return -1;
+            }
+            // 【2026-12-27 对齐专用版】发动机真源：MSG_EVENT_ENGINE----engineState=N
+            // 3=运转 1=启动中（按运转处理） 0/255=停转/熄火瞬间
+            if (l.contains("msg_event_engine")) {
+                canEngineSourceSeen = true;
+                Matcher m = P_CAN_ENGINE.matcher(l);
+                if (m.find()) {
+                    int eng = Integer.parseInt(m.group(1));
+                    lastEngineRaw = eng;
+                    if (eng == 3 || eng == 1) return 3;
+                    if (eng == 0 || eng == 255) return 0;
+                    return -1;
+                }
+                return -1;
+            }
             if (l.contains("peps_powermode")) {
                 Matcher m = P_PEPS_POWERMODE.matcher(l);
                 if (m.find()) return Integer.parseInt(m.group(1));
             }
-            if (l.contains("info_id_vpowerinfo_key_state") || l.contains("key_state")) {
+            if (!canKeySourceSeen && (l.contains("info_id_vpowerinfo_key_state") || l.contains("key_state"))) {
                 // 优先匹配真实 SensorModule 格式：funValue(0x00200105)，低字节=状态
                 // 日志实测：0x002001xx，高位固定，低字节: 0x00=OFF 0x01=ACC 0x05=ON/点火就绪
                 Matcher mFun = java.util.regex.Pattern
@@ -2746,7 +2798,7 @@ public class VehicleAutomationService extends Service {
                     return low;
                 }
             }
-            if (l.contains("info_id_vpowerinfo_engine_state") || l.contains("engine_state")) {
+            if (!canEngineSourceSeen && (l.contains("info_id_vpowerinfo_engine_state") || l.contains("engine_state"))) {
                 Matcher m = P_ENGINE_STATE.matcher(l);
                 if (m.find()) return Integer.parseInt(m.group(1));
             }
@@ -2772,8 +2824,83 @@ public class VehicleAutomationService extends Service {
             return;
         }
 
+        // 【2026-12-27 对齐专用版】钥匙档位真源：MSG_EVENT_CARKEY----iNewCanKey=N
+        // 0=OFF 1=ACC 2=ON 4=点火过渡。收到过真源后，下面旧的 KEY_STATE / ENGINE_STATE 通道全部让位。
+        if (rawLine.toLowerCase().contains("msg_event_carkey")) {
+            int prevKey = lastKeyState;
+            lastKeyState = val;
+            if (prevKey != val) {
+                AppLogger.i("电源状态", "钥匙档位 iNewCanKey=" + lastKeyRawByte + "(原" + prevKey + ")"
+                        + " 档位=" + (val == 0 ? "OFF" : val == 1 ? "ACC" : val == 2 ? "ON" : String.valueOf(val))
+                        + " 发动机=" + lastEngineRaw + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+            }
+            int ignKey = getIgnitionState();
+            if (ignKey != lastIgnitionState) {
+                AppLogger.i("电源状态", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignKey)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignKey;
+            }
+            if (val == 2) {
+                // 钥匙 ON 不等于点火成功：不踩刹车点亮仪表屏时发动机根本没转。
+                // 只在发动机真源确认在转时才标记点火就绪，否则只记为通电。
+                if (isEngineRunning()) {
+                    lastPowerMode = 1;
+                    if (prevKey != 2) {
+                        doorStateManager.markDriverInside();
+                        doorStateManager.establishCurrentAsBaseline();
+                        AppLogger.i("电源状态", "钥匙 ON 且发动机在转 (iNewCanKey=" + lastKeyRawByte
+                                + " engineState=" + lastEngineRaw + ") -> 点火就绪");
+                    }
+                } else {
+                    AppLogger.i("电源状态", "钥匙 ON 但发动机未启动 (iNewCanKey=" + lastKeyRawByte
+                            + " engineState=" + lastEngineRaw + ") -> 仅通电，未点火");
+                }
+            } else if (val == 0) {
+                if (prevKey != 0) {
+                    // 仅在由非0变为0（状态跃变）时处理下电，抑制行车中反复收到 OFF 释放报文的刷屏；
+                    // 车速与挡位仅用于排除行车中误收 OFF 释放报文。
+                    if (currentSpeedKmH == 0 || (gearStateMachine != null && (gearStateMachine.getGear() == 5 || gearStateMachine.getGear() == 21))) {
+                        lastPowerMode = 0;
+                        // 明确熄火必须解除点火锁存，否则熄火后语音锁仍是开的，通电/熄火期间会误播。
+                        clearIgnitionLatch("钥匙OFF 确认熄火");
+                        AppLogger.i("电源状态", "检测到钥匙 OFF (iNewCanKey=0)，确认下电熄火");
+                        resetAllStateMachines();
+                    }
+                }
+            }
+        }
+        // 【2026-12-27 对齐专用版】发动机真源：MSG_EVENT_ENGINE----engineState=N
+        // 3=运转 1=启动中（按运转处理） 0/255=停转/熄火瞬间
+        if (rawLine.toLowerCase().contains("msg_event_engine")) {
+            int prevEng = lastEngineState;
+            lastEngineState = val;
+            if (prevEng != val) {
+                AppLogger.i("电源状态", "发动机 engineState=" + lastEngineRaw
+                        + " 状态=" + (val == 3 ? "运转" : val == 0 ? "停转" : String.valueOf(val))
+                        + "(原" + prevEng + ") 钥匙档位=" + lastKeyRawByte + " 车速=" + currentSpeedKmH);
+            }
+            if (val == 3) {
+                lastPowerMode = 1;
+                if (prevEng != 3) {
+                    doorStateManager.markDriverInside();
+                    doorStateManager.establishCurrentAsBaseline();
+                }
+            }
+            // 停转不一定熄火（等红绿灯自动启停），熄火以下电钥匙 OFF 为准
+            int ignAfter = getIgnitionState();
+            if (ignAfter != lastIgnitionState) {
+                AppLogger.i("电源状态", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignAfter)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignAfter;
+            }
+        }
+
         // KEY_STATE: 0=关 1=ACC 2=ON (原厂funValue=0x00200105末尾0x05解析为2，表示点火就绪)
-        if (rawLine.toLowerCase().contains("info_id_vpowerinfo_key_state") || (rawLine.toLowerCase().contains("key_state") && (rawLine.toLowerCase().contains("power") || rawLine.toLowerCase().contains("peps")))) {
+        if (!canKeySourceSeen && (rawLine.toLowerCase().contains("info_id_vpowerinfo_key_state") || (rawLine.toLowerCase().contains("key_state") && (rawLine.toLowerCase().contains("power") || rawLine.toLowerCase().contains("peps"))))) {
             int prevKey = lastKeyState;
             lastKeyState = val;
             lastKeyRawByte = val; // 钥匙位留证（0=OFF 1=ACC 2=ON），诊断日志与挡位拒绝原因共用
@@ -2828,7 +2955,7 @@ public class VehicleAutomationService extends Service {
             }
         }
         // ENGINE_STATE: 0=停止 1=启动中 2=停止中 3=运行
-        if (rawLine.toLowerCase().contains("engine_state") || rawLine.toLowerCase().contains("info_id_vpowerinfo_engine_state")) {
+        if (!canEngineSourceSeen && (rawLine.toLowerCase().contains("engine_state") || rawLine.toLowerCase().contains("info_id_vpowerinfo_engine_state"))) {
             int prevEngine = lastEngineState;
             lastEngineState = val;
             lastEngineRaw = val; // 发动机报文原始值留证（0=停转 1=启动中 2=停止中 3=运行）

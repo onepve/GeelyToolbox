@@ -46,6 +46,21 @@ CONTRACTS = [
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
   [r'if\s*\(lastEngineState == 3\)', r'latchIgnition\(2, ', r'clearIgnitionLatch\(', r'return ignitionLatched'],
   [r'latestBatteryVoltage\s*>=\s*13\.2f', r'lastPowerMode == 1 \|\| lastKeyState == 2']),
+ ('power-source-can-key', JAVA+'services/VehicleAutomationService.java', 'private int parsePowerStateLine(String line)',
+  # 【2026-12-27 对齐专用版】缤越 COOL 2022 的钥匙/发动机真源是 ECarXPowerManagerService 的
+  # MSG_EVENT_CARKEY / MSG_EVENT_ENGINE。旧 vpowerinfo/key_state 裸值会被误解析成脏档位(key=10)，
+  # 熄火永远确认不了 → 点火锁存永不清除 → 熄火停车后档位与模式语音被误放行（车主最在意的点）。
+  [r'msg_event_carkey', r'msg_event_engine', r'canKeySourceSeen\s*=\s*true', r'canEngineSourceSeen\s*=\s*true',
+   r'!canKeySourceSeen\s*&&', r'!canEngineSourceSeen\s*&&', r'registervaluechangelistener'],
+  []),
+ ('power-source-can-key-handle', JAVA+'services/VehicleAutomationService.java', 'private void handlePowerState(int val, String rawLine)',
+  # 钥匙 OFF 必须走「解除点火锁存 + 重置状态机」，否则熄火后仍处于放行状态。
+  [r'msg_event_carkey', r'msg_event_engine', r'clearIgnitionLatch\("钥匙OFF 确认熄火"\)',
+   r'resetAllStateMachines\(\)', r'!canKeySourceSeen\s*&&', r'!canEngineSourceSeen\s*&&'],
+  []),
+ ('power-source-can-key-whitelist', JAVA+'services/VehicleAutomationService.java', 'BASE_FEATURE_WHITELIST',
+  # 白名单没放行这两类日志行，上面的解析分支就是死代码。
+  [r'"msg_event_carkey"', r'"msg_event_engine"'], []),
  ('mode-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'private boolean isDrivingModeAllowed()',
   # 模式语音只认硬证据：发动机报文=3 / 车速>0 / 等级 2 锁存；等级 1 挡位旁证只给挡位语音用。
   [r'getIgnitionState\(\)', r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2'],
